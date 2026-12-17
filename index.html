@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocaGest</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--tx:#1d2733;--mut:#6b7785;--ln:#e3e8ee;--pri:#0f5fa8;--ok:#1f9d55;--warn:#d98a00;--bad:#d64545;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:76px}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px;letter-spacing:.5px}
+header h1 span{opacity:.75;font-weight:400}
+.perfil{display:flex;background:rgba(255,255,255,.18);border-radius:20px;padding:3px}
+.perfil button{border:0;background:none;color:#fff;padding:6px 12px;border-radius:16px;font-size:13px;cursor:pointer}
+.perfil button.on{background:#fff;color:var(--pri);font-weight:600}
+main{max-width:760px;margin:0 auto;padding:14px}
+h2{font-size:17px;margin:6px 0 12px;display:flex;align-items:center;justify-content:space-between}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mut{color:var(--mut);font-size:13px}
+.big{font-size:16px;font-weight:600}
+.pill{font-size:12px;padding:3px 9px;border-radius:12px;font-weight:600;white-space:nowrap}
+.p-ok{background:#e4f5ec;color:var(--ok)}.p-warn{background:#fff3dc;color:var(--warn)}.p-bad{background:#fde7e7;color:var(--bad)}
+.btn{border:0;background:var(--pri);color:#fff;padding:9px 14px;border-radius:10px;font-size:14px;cursor:pointer;font-weight:600}
+a.btn{text-decoration:none;display:inline-block}
+.btn.sec{background:#e8eef5;color:var(--pri)}
+.btn.wa{background:#25d366}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.del{background:none;color:var(--bad);padding:6px}
+.resumo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.resumo .card{text-align:center;margin:0}
+.resumo b{display:block;font-size:24px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--ln);display:flex;z-index:5}
+nav button{flex:1;border:0;background:none;padding:10px 2px 12px;font-size:12px;color:var(--mut);cursor:pointer}
+nav button i{display:block;font-style:normal;font-size:20px}
+nav button.on{color:var(--pri);font-weight:600}
+.tabs{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto}
+.tabs button{border:1px solid var(--ln);background:#fff;padding:7px 12px;border-radius:18px;font-size:13px;cursor:pointer;white-space:nowrap}
+.tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.info{display:inline-flex;width:22px;height:22px;border-radius:50%;background:#e8eef5;color:var(--pri);font-weight:700;align-items:center;justify-content:center;font-size:13px;cursor:pointer;border:0}
+.modal{position:fixed;inset:0;background:rgba(15,25,35,.45);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:560px;border-radius:16px 16px 0 0;padding:18px;max-height:90vh;overflow:auto}
+@media(min-width:600px){.modal{align-items:center}.sheet{border-radius:16px}}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.vazio{text-align:center;color:var(--mut);padding:24px 10px}
+.bar{height:6px;background:var(--ln);border-radius:4px;overflow:hidden;margin-top:6px}
+.bar div{height:100%}
+.toast{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:30}
+.status{font-size:11px;text-align:center;color:var(--mut);margin-top:16px}
+.cli-top{background:linear-gradient(135deg,#0f5fa8,#1b7fd4);color:#fff;border:0}
+.cli-top .mut{color:rgba(255,255,255,.85)}
+.cli-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cli-btn{background:#fff;border:1px solid var(--ln);border-radius:16px;padding:18px 10px;min-height:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;font-family:inherit;color:var(--tx);box-shadow:0 2px 6px rgba(20,40,60,.05)}
+.cli-btn:active{transform:scale(.98)}
+.cli-btn i{font-style:normal;font-size:34px}
+.cli-btn b{font-size:15px;line-height:1.25;text-align:center}
+.cli-sos{grid-column:1/-1;background:var(--bad);border-color:var(--bad);color:#fff;min-height:96px;flex-direction:row;gap:12px}
+.cli-sos b{font-size:17px}
+.cli-sos span{display:none}
+.mn-bts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.mn-bt{background:#fff;border:2px solid var(--ln);border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;color:var(--tx)}
+.mn-bt i{font-style:normal;font-size:24px}.mn-bt b{font-size:14px}
+.mn-bt.on{border-color:var(--pri);background:#eef5fd;box-shadow:0 0 0 3px rgba(15,95,168,.12)}
+.cli-rast{grid-column:1/-1;background:#1d2733;border-color:#1d2733;color:#fff;min-height:84px;flex-direction:row;gap:12px}
+.cli-rast b{font-size:16px}
+.sair{border:0;background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;border-radius:14px;font-size:13px;cursor:pointer;margin-left:8px}
+#login{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;
+ background:radial-gradient(1200px 600px at 10% -10%,#2b8be0 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,#0a3d6e 0%,transparent 60%),linear-gradient(160deg,#0f5fa8,#082c50)}
+#login.off{display:none}
+.lg-box{width:100%;max-width:400px;color:#fff}
+.lg-logo{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:6px}
+.lg-logo h1{margin:0;font-size:34px;letter-spacing:.5px;font-weight:800}
+.lg-logo h1 span{font-weight:300;opacity:.85}
+.lg-sub{text-align:center;opacity:.85;margin:0 0 26px;font-size:15px}
+.lg-card{background:rgba(255,255,255,.97);color:var(--tx);border-radius:20px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.lg-tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.lg-tipo{border:2px solid var(--ln);background:#fff;border-radius:14px;padding:14px 8px;cursor:pointer;text-align:center;transition:.15s}
+.lg-tipo i{display:block;font-style:normal;font-size:28px;margin-bottom:4px}
+.lg-tipo b{display:block;font-size:15px}
+.lg-tipo small{color:var(--mut);font-size:12px}
+.lg-tipo.on{border-color:var(--pri);background:#eef5fd;box-shadow:0 0 0 3px rgba(15,95,168,.12)}
+.lg-card .btn{width:100%;padding:13px;font-size:16px;margin-top:18px;border-radius:12px}
+.lg-erro{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px;text-align:center}
+.lg-rod{text-align:center;opacity:.7;font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>LocaGest <span>frota</span></h1>
+  <div style="display:flex;align-items:center"><div class="perfil"><button id="pDono" class="on">Locadora</button><button id="pMot">Cliente</button></div><button class="sair" onclick="sair()">Sair</button></div>
+</header>
+<div id="login"><div class="lg-box">
+  <div class="lg-logo"><svg width="46" height="46" viewBox="0 0 48 48" fill="none"><rect width="48" height="48" rx="13" fill="#fff" fill-opacity=".16"/><path d="M11 29l3-9a3 3 0 012.8-2h14.4a3 3 0 012.8 2l3 9" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><rect x="8.5" y="27" width="31" height="8" rx="3" stroke="#fff" stroke-width="2.6"/><circle cx="15.5" cy="37" r="2.8" fill="#fff"/><circle cx="32.5" cy="37" r="2.8" fill="#fff"/><path d="M19 23h10" stroke="#7fc3ff" stroke-width="2.6" stroke-linecap="round"/></svg><h1>Loca<span>Gest</span></h1></div>
+  <p class="lg-sub">Gestão inteligente da sua frota</p>
+  <div class="lg-card">
+    <div class="lg-tipos">
+      <button class="lg-tipo on" id="tLoc" onclick="tipoLogin('locadora')"><i>🏢</i><b>Locadora</b><small>Gestão da frota</small></button>
+      <button class="lg-tipo" id="tCli" onclick="tipoLogin('cliente')"><i>🚗</i><b>Cliente</b><small>Meu veículo</small></button>
+    </div>
+    <form id="fLogin" autocomplete="on">
+      <label>Usuário</label><input id="lgUser" autocomplete="username" autocapitalize="none">
+      <label>Senha</label><input id="lgSenha" type="password" autocomplete="current-password">
+      <button class="btn" type="submit">Entrar</button>
+      <div class="lg-erro" id="lgErro"></div>
+    </form>
+  </div>
+  <div class="lg-rod">Manutenção, documentos, multas e vistorias em um só lugar</div>
+</div></div>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Dados ----------
+const PLANO_PADRAO=[
+ {nome:"Troca de óleo e filtro",km:10000,meses:12},
+ {nome:"Correia dentada",km:60000,meses:48},
+ {nome:"Filtro de ar",km:20000,meses:24},
+ {nome:"Filtro de combustível",km:20000,meses:24},
+ {nome:"Filtro de cabine",km:15000,meses:12},
+ {nome:"Fluido de freio",km:0,meses:24},
+ {nome:"Pastilhas de freio (revisar)",km:20000,meses:12},
+ {nome:"Rodízio de pneus",km:10000,meses:0}
+];
+const uid=()=>Math.random().toString(36).slice(2,10);
+const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[]};
+const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
+let isDono=true;
+const FOTOS_VIST=["Frente","Traseira","Lateral esquerda","Lateral direita","Painel (km)","Interior"];
+let perfil="dono", tela="inicio", sub="manut", db=null, salvando=null;
+
+function carregarLocal(){try{const t=localStorage.getItem("locagest");if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}}
+async function salvar(){
+  try{localStorage.setItem("locagest",JSON.stringify(S))}catch(e){}
+  if(!db)return;
+  clearTimeout(salvando);
+  salvando=setTimeout(async()=>{try{await db.doc("frota/dados").set({json:JSON.stringify(S),em:Date.now()})}catch(e){setStatus("Não salvou na nuvem")}},400);
+}
+function setStatus(t){const el=document.getElementById("st");if(el)el.textContent=t}
+let nuvem="Salvando só neste aparelho";
+
+// ---------- Cálculos ----------
+function addMeses(d,m){const x=new Date(d+"T12:00");x.setMonth(x.getMonth()+m);return iso(x)}
+function dias(d){return Math.round((new Date(d+"T12:00")-new Date(hoje()+"T12:00"))/864e5)}
+function fmtD(d){if(!d)return"-";const[a,m,dd]=d.split("-");return dd+"/"+m+"/"+a}
+function fmtR(v){return(+v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
+function fmtK(v){return(+v||0).toLocaleString("pt-BR")+" km"}
+function vei(id){return S.veiculos.find(v=>v.id===id)}
+function nivel(st){return st==="vencido"?"p-bad":st==="proximo"?"p-warn":"p-ok"}
+
+function statusPlano(v,p){
+  const kmProx=p.km&&p.ultKm!=null&&p.ultKm!==""?(+p.ultKm)+(+p.km):null;
+  const dataProx=p.meses&&p.ultData?addMeses(p.ultData,+p.meses):null;
+  let faltaKm=kmProx!=null?kmProx-(+v.km||0):null, faltaD=dataProx?dias(dataProx):null;
+  let st="ok";
+  if((faltaKm!=null&&faltaKm<=0)||(faltaD!=null&&faltaD<=0))st="vencido";
+  else if((faltaKm!=null&&faltaKm<=1000)||(faltaD!=null&&faltaD<=30))st="proximo";
+  if(kmProx==null&&!dataProx)st="semdado";
+  return{st,kmProx,dataProx,faltaKm,faltaD};
+}
+function statusData(d,pago){if(pago)return"ok";if(!d)return"semdado";const x=dias(d);return x<0?"vencido":x<=30?"proximo":"ok"}
+
+function avisos(){
+  const a=[];
+  S.veiculos.forEach(v=>{
+    (v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st==="vencido"||s.st==="proximo"){
+      let q=[];if(s.faltaKm!=null)q.push(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm));
+      if(s.faltaD!=null)q.push(s.faltaD<=0?"venceu "+fmtD(s.dataProx):"vence "+fmtD(s.dataProx));
+      a.push({st:s.st,v,tipo:"Manutenção",txt:p.nome,det:q.join(" · ")})}});
+  });
+  S.docs.forEach(d=>{const st=statusData(d.venc,d.pago);if(st==="vencido"||st==="proximo")a.push({st,v:vei(d.vid),tipo:"Documento",txt:d.tipo,det:(st==="vencido"?"venceu ":"vence ")+fmtD(d.venc)+(d.valor?" · "+fmtR(d.valor):"")})});
+  S.multas.forEach(m=>{const st=statusData(m.venc,m.pago);if(st==="vencido"||st==="proximo")a.push({st,v:vei(m.vid),tipo:"Multa",txt:m.desc||"Multa",det:(st==="vencido"?"venceu ":"vence ")+fmtD(m.venc)+" · "+fmtR(m.valor)})});
+  (S.pagamentos||[]).filter(p=>p.status==="enviado").forEach(p=>a.push({st:"proximo",v:vei(p.vid),tipo:"Pagamento",txt:"Comprovante para conferir",det:fmtR(p.valor)+" · enviado "+fmtD(p.data)}));
+  S.veiculos.filter(v=>v.aluguel&&v.proxVenc&&dias(v.proxVenc)<0&&!pagPendente(v.id)).forEach(v=>a.push({st:"vencido",v,tipo:"Aluguel",txt:"Aluguel em atraso",det:fmtR(v.aluguel)+" · venceu "+fmtD(v.proxVenc)}));
+  const pend=S.veiculos.filter(v=>vistAtrasada(v.id));
+  if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria semanal",txt:pend.length+(pend.length>1?" veículos sem vistoria":" veículo sem vistoria")+" nos últimos 7 dias",det:pend.map(v=>v.placa).join(", ")});
+  S.ocorr.filter(o=>!o.resolvido).forEach(o=>a.push({st:o.urgente?"vencido":"proximo",v:vei(o.vid),tipo:o.urgente?"Urgente":"Solicitação do cliente",txt:o.desc,det:"por "+(o.mot||"motorista")+" em "+fmtD(o.data)}));
+  return a.sort((x,y)=>(x.st==="vencido"?0:1)-(y.st==="vencido"?0:1));
+}
+function ultimaVist(vid){return (S.vistorias||[]).filter(x=>x.vid===vid).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
+function vistAtrasada(vid){const u=ultimaVist(vid);return !u||dias(u.data)<=-7}
+function linkWa(num,msg){const n=String(num||"").replace(/\D/g,"");return "https://wa.me/"+(n.length<=11&&n?"55"+n:n)+"?text="+encodeURIComponent(msg)}
+function msgAviso(a){return "LocaGest - "+a.tipo+"\nVeículo: "+(a.v?a.v.placa+" "+a.v.modelo:"-")+"\n"+a.txt+(a.det?"\n"+a.det:"")}
+
+// ---------- UI base ----------
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2200)}
+function abrir(html){$("#sheet").innerHTML=html;$("#modal").classList.add("on")}
+function fechar(){$("#modal").classList.remove("on")}
+$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")fechar()});
+function info(t){abrir(`<h2>Informação</h2><p class="mut" style="font-size:15px;line-height:1.5">${t}</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`)}
+function optsVei(sel){return S.veiculos.map(v=>`<option value="${v.id}" ${v.id===sel?"selected":""}>${esc(v.placa)} - ${esc(v.modelo)}</option>`).join("")}
+function form(id){const o={};document.querySelectorAll("#"+id+" [name]").forEach(i=>o[i.name]=i.type==="checkbox"?i.checked:i.value.trim());return o}
+
+function nav(){
+  const itens=perfil==="dono"
+   ?[["inicio","🏠","Início"],["painel","🔔","Avisos"+(avisos().length?" ("+avisos().length+")":"")]]
+   :[["motorista","🚐","Meu veículo"]];
+  $("#nav").innerHTML=itens.map(([k,i,t])=>`<button class="${tela===k||(k==="inicio"&&!["painel","motorista"].includes(tela))?"on":""}" onclick="ir('${k}')"><i>${i}</i>${t}</button>`).join("");
+}
+function ir(t){tela=t;render();scrollTo(0,0)}
+$("#pDono").onclick=()=>{if(!isDono)return;perfil="dono";$("#pDono").classList.add("on");$("#pMot").classList.remove("on");ir("inicio")};
+$("#pMot").onclick=()=>{perfil="mot";$("#pMot").classList.add("on");$("#pDono").classList.remove("on");ir("motorista")};
+
+function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
+
+// ---------- Telas ----------
+function painel(){
+  if(!S.veiculos.length)return `<div class="card vazio"><p class="big">Bem-vindo ao LocaGest</p><p>Comece cadastrando o primeiro veículo da frota.</p><button class="btn" onclick="ir('veiculos');novoVeiculo()">Cadastrar veículo</button></div>`;
+  const a=avisos(),venc=a.filter(x=>x.st==="vencido").length,prox=a.length-venc;
+  const mes=hoje().slice(0,7),gm=S.gastos.filter(g=>(g.data||"").startsWith(mes)).reduce((s,g)=>s+(+g.valor||0),0);
+  return `<div class="resumo">
+   <div class="card"><b style="color:var(--bad)">${venc}</b><span class="mut">Vencidos</span></div>
+   <div class="card"><b style="color:var(--warn)">${prox}</b><span class="mut">Atenção</span></div>
+   <div class="card"><b style="font-size:17px;line-height:29px">${fmtR(gm)}</b><span class="mut">Gastos no mês</span></div></div>
+   <h2>Avisos <button class="info" onclick="info('Aqui aparecem manutenções, documentos e multas vencidos ou vencendo nos próximos 30 dias (ou faltando menos de 1.000 km). O botão verde abre o WhatsApp com a mensagem pronta. Na versão no servidor, o envio será automático.')">!</button></h2>
+   ${a.length?a.map((x,i)=>`<div class="card"><div class="row"><div><div class="mut">${x.tipo} · ${x.v?esc(x.v.placa):"-"}</div><div class="big">${esc(x.txt)}</div><div class="mut">${esc(x.det)}</div></div><span class="pill ${nivel(x.st)}">${x.tipo==="Urgente"?"Urgente":x.st==="vencido"?"Vencido":"Atenção"}</span></div>
+     <div class="acts" style="margin-top:10px">${x.v&&x.v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(x.v.motWhats,msgAviso(x))}">Motorista</a>`:""}${S.empresa.whats?`<a class="btn wa sm" target="_blank" href="${linkWa(S.empresa.whats,msgAviso(x))}">Dono</a>`:""}</div></div>`).join("")
+   :`<div class="card vazio">Tudo em dia ✅</div>`}
+   <div style="margin-top:14px"><button class="btn sec" onclick="config()">Dados da empresa</button></div>`;
+}
+
+// ---------- Menu do dono ----------
+function voltar(t){return `<div class="row" style="margin-bottom:8px"><button class="btn sec sm" onclick="ir('inicio')">← Início</button><b style="font-size:17px">${t}</b><span style="width:70px"></span></div>`}
+function manutPendentes(){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st==="vencido"||s.st==="proximo")l.push({v,p,s})}));return l.sort((a,b)=>(a.s.st==="vencido"?0:1)-(b.s.st==="vencido"?0:1))}
+function stAluguel(v){if(!v.aluguel)return null;if(pagPendente(v.id))return{st:"proximo",t:"Comprovante enviado"};if(!v.proxVenc)return{st:"ok",t:"Sem vencimento"};const d=dias(v.proxVenc);return d<0?{st:"vencido",t:"Atrasado desde "+fmtD(v.proxVenc)}:d<=3?{st:"proximo",t:d===0?"Vence hoje":"Vence "+fmtD(v.proxVenc)}:{st:"ok",t:"Em dia · vence "+fmtD(v.proxVenc)}}
+function mesAtual(){return hoje().slice(0,7)}
+function resumoFin(){const m=mesAtual();const rec=(S.pagamentos||[]).filter(p=>p.status==="confirmado"&&(p.conferido||p.data||"").startsWith(m)).reduce((s,p)=>s+(+p.valor||0),0);const gas=S.gastos.filter(g=>(g.data||"").startsWith(m)).reduce((s,g)=>s+(+g.valor||0),0);return{rec,gas,res:rec-gas}}
+function inicio(){
+  const a=avisos(),venc=a.filter(x=>x.st==="vencido").length;
+  const mp=manutPendentes(),solic=S.ocorr.filter(o=>!o.resolvido).length;
+  const docs=S.docs.filter(d=>["vencido","proximo"].includes(statusData(d.venc,d.pago))).length;
+  const mult=S.multas.filter(m=>!m.pago).length;
+  const vist=S.veiculos.filter(v=>vistAtrasada(v.id)).length;
+  const cli=S.veiculos.filter(v=>v.motNome||v.clienteUser).length;
+  const cob=S.veiculos.filter(v=>{const s=stAluguel(v);return s&&s.st!=="ok"}).length;
+  const fin=resumoFin();
+  const b=(tela,ic,tit,badge,cls)=>`<button class="cli-btn" onclick="ir('${tela}')"><i>${ic}</i><b>${tit}</b>${badge?`<span class="pill ${cls||"p-warn"}">${badge}</span>`:""}</button>`;
+  return `<div class="card cli-top"><div class="mut">${esc(S.empresa.nome||"Minha locadora")}</div><div class="big" style="font-size:20px;margin-top:2px">${S.veiculos.length} veículo${S.veiculos.length===1?"":"s"} na frota</div>
+   <div class="mut" style="margin-top:4px;cursor:pointer" onclick="ir('painel')">${a.length?`🔔 ${a.length} aviso${a.length>1?"s":""}${venc?` · ${venc} vencido${venc>1?"s":""}`:""} — ver avisos ›`:"✅ Tudo em dia"}</div></div>
+  <div class="cli-grid">
+   ${b("manutencao","🔧","Manutenção",mp.length+solic?(mp.length+solic)+" pendente"+(mp.length+solic>1?"s":""):"",mp.some(x=>x.s.st==="vencido")?"p-bad":"p-warn")}
+   ${b("documentos","📑","IPVA e licenciamento",docs?docs+" vencendo":"")}
+   ${b("multasTela","🚦","Multas",mult?mult+" em aberto":"","p-bad")}
+   ${b("financeiro","💰","Financeiro",fmtR(fin.res)+" no mês",fin.res<0?"p-bad":"p-ok")}
+   ${b("vistoriasTela","📸","Vistorias",vist?vist+" pendente"+(vist>1?"s":""):"")}
+   ${b("veiculos","🚐","Veículos",S.veiculos.length+"","p-ok")}
+   ${b("clientes","👤","Clientes",cli?cli+"":"","p-ok")}
+   ${b("cobrancas","💲","Cobranças",cob?cob+" para ver":"",S.veiculos.some(v=>stAluguel(v)?.st==="vencido")?"p-bad":"p-warn")}
+   <button class="cli-btn cli-rast" onclick="ir('rastreador')"><i>📡</i><b>Rastreador / Bloqueio</b>${S.veiculos.filter(v=>v.bloqueado).length?`<span class="pill p-bad">${S.veiculos.filter(v=>v.bloqueado).length} bloqueado${S.veiculos.filter(v=>v.bloqueado).length>1?"s":""}</span>`:""}</button>
+  </div>
+  <div style="margin-top:14px;text-align:center"><button class="btn sec sm" onclick="config()">⚙️ Dados da empresa</button></div>`;
+}
+function proximasManut(n){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st!=="semdado")l.push({v,p,s})}));
+  const o={vencido:0,proximo:1,ok:2},k=x=>x.s.faltaKm!=null?x.s.faltaKm:(x.s.faltaD!=null?x.s.faltaD*50:1e9);
+  return l.sort((a,b)=>o[a.s.st]-o[b.s.st]||k(a)-k(b)).slice(0,n)}
+let abaManut="proximas";
+function cardManut({v,p,s}){return `<div class="card" style="cursor:pointer" onclick="verVeiculo('${v.id}')"><div class="row"><div><div class="big" style="font-size:16px">${esc(p.nome)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):""}${s.faltaKm!=null&&s.dataProx?" · ":""}${s.dataProx?(s.faltaD<=0?"venceu ":"até ")+fmtD(s.dataProx):""}</div></div><span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Vencida":s.st==="proximo"?"Próxima":"Em dia"}</span></div></div>`}
+function manutencao(){
+  const todas=proximasManut(1e6),venc=todas.filter(x=>x.s.st==="vencido"),prox=todas.filter(x=>x.s.st!=="vencido").slice(0,3);
+  const so=S.ocorr.filter(o=>!o.resolvido),nh=(S.manut||[]).length;
+  const bt=(k,ic,t,n,cls)=>`<button class="mn-bt ${abaManut===k?"on":""}" onclick="abaManut='${k}';render()"><i>${ic}</i><b>${t}</b>${n!=null?`<span class="pill ${cls}">${n}</span>`:""}</button>`;
+  let h=voltar("Manutenção")+`<div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
+  if(abaManut==="proximas")h+=`<h2>Próximas manutenções</h2>`+(prox.length?prox.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção com data ou km registrada ainda.</div>`);
+  if(abaManut==="vencidas")h+=`<h2>Manutenções vencidas</h2>`+(venc.length?venc.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção vencida ✅</div>`);
+  if(abaManut==="historico")h+=bloco("manut");
+  h+=`<h2 style="margin-top:18px">Ver por veículo</h2><select onchange="if(this.value)verVeiculo(this.value);this.value=''"><option value="">Selecione o veículo…</option>${optsVei()}</select>`+
+  (so.length?`<div class="card" style="margin-top:14px;cursor:pointer;border-color:var(--warn)" onclick="ir('pedidos')"><div class="row"><b>🔔 ${so.length} pedido${so.length>1?"s":""} dos clientes</b><span class="mut">ver ›</span></div></div>`:"");
+  return h;
+}
+function pedidos(){return `<div class="row" style="margin-bottom:8px"><button class="btn sec sm" onclick="ir('manutencao')">← Manutenção</button><b style="font-size:17px">Pedidos dos clientes</b><span style="width:70px"></span></div>`+bloco("ocorr")}
+function documentos(){return voltar("IPVA e licenciamento")+bloco("docs")}
+function multasTela(){return voltar("Multas")+`<a class="btn sec sm" style="margin-bottom:10px" href="https://portalservicos.senatran.serpro.gov.br/" target="_blank">Consultar no Senatran ↗</a>`+bloco("multas")}
+function vistoriasTela(){return voltar("Vistorias")+bloco("vistorias")}
+function financeiro(){
+  const f=resumoFin();
+  return voltar("Financeiro")+`<div class="resumo"><div class="card"><b style="font-size:17px;line-height:29px;color:var(--ok)">${fmtR(f.rec)}</b><span class="mut">Recebido</span></div><div class="card"><b style="font-size:17px;line-height:29px;color:var(--bad)">${fmtR(f.gas)}</b><span class="mut">Gastos</span></div><div class="card"><b style="font-size:17px;line-height:29px">${fmtR(f.res)}</b><span class="mut">Resultado</span></div></div>
+  <p class="mut" style="margin-top:-4px">Mês atual. Recebido = pagamentos confirmados em Cobranças.</p>`+gastos();
+}
+function clientes(){
+  const l=S.veiculos.filter(v=>v.motNome||v.clienteUser);
+  return voltar("Clientes")+`<div class="row" style="margin:6px 0 10px"><span class="mut">${l.length} cliente${l.length===1?"":"s"}</span><button class="btn sm" onclick="novoCliente()">+ Cliente</button></div>`+
+  (l.length?l.map(v=>{const s=stAluguel(v);return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.motNome||v.clienteUser)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}${v.aluguel?" · "+fmtR(v.aluguel)+" "+esc((v.cobranca||"").toLowerCase()):""}</div>${v.clienteUser?`<div class="mut">Acesso: ${esc(v.clienteUser)}</div>`:""}</div>${s?`<span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Atrasado":s.st==="proximo"?"Atenção":"Em dia"}</span>`:""}</div>
+   <div class="acts" style="margin-top:8px">${v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,"Olá "+(v.motNome||"").split(" ")[0]+"!")}">WhatsApp</a>`:""}<button class="btn sec sm" onclick="novoCliente('${v.id}')">Editar</button></div></div>`}).join(""):`<div class="card vazio">Nenhum cliente ainda. Toque em "+ Cliente" para ligar um cliente a um veículo.</div>`);
+}
+function novoCliente(id){
+  if(semVei())return;const v=id?vei(id):{};
+  abrir(`<h2>${id?"Editar":"Novo"} cliente</h2><div id="fcl">
+   <label>Veículo</label><select name="vid" ${id?"disabled":""}>${optsVei(id||"")}</select>
+   <div class="g2"><div><label>Nome</label><input name="motNome" value="${esc(v.motNome)}"></div><div><label>WhatsApp</label><input name="motWhats" value="${esc(v.motWhats)}" placeholder="48 99999-9999"></div></div>
+   <label>Usuário de acesso</label><input name="clienteUser" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: joao">
+   <div class="g2"><div><label>Valor do aluguel (R$)</label><input name="aluguel" type="number" step="0.01" value="${esc(v.aluguel)}"></div><div><label>Cobrança</label><select name="cobranca">${["Semanal","Quinzenal","Mensal"].map(c=>`<option ${v.cobranca===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
+   <label>Próximo vencimento</label><input name="proxVenc" type="date" value="${esc(v.proxVenc)}"></div>
+   <div class="acts">${id?`<button class="btn del" onclick="removerCliente('${id}')">Desvincular</button>`:""}<button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCliente('${id||""}')">Salvar</button></div>`);
+}
+function salvarCliente(id){const o=form("fcl"),v=vei(id||o.vid);if(!o.motNome)return toast("Informe o nome");Object.assign(v,{motNome:o.motNome,motWhats:o.motWhats,clienteUser:(o.clienteUser||"").toLowerCase(),aluguel:+o.aluguel||0,cobranca:o.cobranca,proxVenc:o.proxVenc});salvar();fechar();render();toast("Cliente salvo")}
+function removerCliente(id){const v=vei(id);Object.assign(v,{motNome:"",motWhats:"",clienteUser:"",aluguel:0,proxVenc:""});salvar();fechar();render();toast("Cliente desvinculado do veículo")}
+function msgCobranca(v){const E=S.empresa||{};const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",v.aluguel,v.placa):"";return "Olá "+((v.motNome||"").split(" ")[0]||"")+"! Lembrete do aluguel do "+v.modelo+" ("+v.placa+"): "+fmtR(v.aluguel)+(v.proxVenc?", vencimento "+fmtD(v.proxVenc):"")+"."+(pix?"\n\nPIX copia e cola:\n"+pix:"")+"\n\nDepois de pagar, envie o comprovante pelo LocaGest em Efetuar pagamento."}
+function cobrancas(){
+  const l=S.veiculos.filter(v=>v.aluguel).map(v=>({v,s:stAluguel(v)})).sort((a,b)=>({vencido:0,proximo:1,ok:2}[a.s.st])-({vencido:0,proximo:1,ok:2}[b.s.st]));
+  return voltar("Cobranças")+`<h2>Aluguéis</h2>`+(l.length?l.map(({v,s})=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.placa)} · ${fmtR(v.aluguel)}</div><div class="mut">${esc(v.motNome||"sem cliente")} · ${esc((v.cobranca||"").toLowerCase())}</div></div><span class="pill ${nivel(s.st)}">${esc(s.t)}</span></div>
+   <div class="acts" style="margin-top:8px">${v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,msgCobranca(v))}">Cobrar no WhatsApp</a>`:`<span class="mut">Sem WhatsApp do cliente</span>`}</div></div>`).join(""):`<div class="card vazio">Nenhum veículo com aluguel cadastrado. Cadastre em Clientes.</div>`)+bloco("pagamentos");
+}
+
+// ---------- Rastreador / bloqueio ----------
+function rastreador(){
+  const l=[...S.veiculos].sort((a,b)=>(b.bloqueado?1:0)-(a.bloqueado?1:0));
+  const hist=[...(S.bloqueios||[])].sort((a,b)=>(b.quando||"").localeCompare(a.quando||"")).slice(0,15);
+  return voltar("Rastreador / Bloqueio")+`<p class="mut" style="margin-top:0">O bloqueio é feito na plataforma do rastreador. Aqui você abre a plataforma, liga para a central e registra cada bloqueio. <button class="info" onclick="info('Cada empresa de rastreador tem sua própria plataforma. Cadastre em Configurar o link, o telefone da central e o número do equipamento de cada carro. Quando a empresa do rastreador tiver integração (API), dá para bloquear e ver a localização direto daqui.')">!</button></p>`+
+  l.map(v=>{const r=v.rastreador||{},n=String(r.central||"").replace(/[^\d+]/g,"");return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${r.empresa?esc(r.empresa)+(r.equipamento?" · equip. "+esc(r.equipamento):""):"Rastreador não configurado"}${v.motNome?" · "+esc(v.motNome):""}</div></div><span class="pill ${v.bloqueado?"p-bad":"p-ok"}">${v.bloqueado?"🔒 Bloqueado":"Liberado"}</span></div>
+   <div class="acts" style="margin-top:8px;flex-wrap:wrap">
+    ${r.link?`<a class="btn sec sm" target="_blank" href="${esc(r.link)}">📍 Ver localização</a>`:""}
+    ${n?`<a class="btn sec sm" href="tel:${esc(n)}">📞 Central</a>`:""}
+    <button class="btn sec sm" onclick="configRast('${v.id}')">Configurar</button>
+    <button class="btn sm" style="background:${v.bloqueado?"var(--ok)":"var(--bad)"}" onclick="bloquear('${v.id}')">${v.bloqueado?"🔓 Desbloquear":"🔒 Bloquear"}</button>
+   </div></div>`}).join("")+
+  (hist.length?`<h2>Histórico</h2>`+hist.map(h=>`<div class="card"><div class="row"><div><div class="big" style="font-size:14px">${h.acao==="bloqueio"?"🔒 Bloqueio":"🔓 Desbloqueio"} · ${esc(vei(h.vid)?.placa||"-")}</div><div class="mut">${esc(h.quandoTxt||"")}${h.motivo?" · "+esc(h.motivo):""}</div></div></div></div>`).join(""):"");
+}
+function configRast(id){
+  const v=vei(id),r=v.rastreador||{};
+  abrir(`<h2>Rastreador · ${esc(v.placa)}</h2><div id="frs">
+   <label>Empresa do rastreador</label><input name="empresa" value="${esc(r.empresa)}" placeholder="Ex.: nome da empresa">
+   <label>Link da plataforma / localização</label><input name="link" value="${esc(r.link)}" placeholder="https://...">
+   <div class="g2"><div><label>Telefone da central</label><input name="central" value="${esc(r.central)}"></div><div><label>Nº do equipamento</label><input name="equipamento" value="${esc(r.equipamento)}"></div></div>
+   <label>Observações</label><input name="obs" value="${esc(r.obs)}" placeholder="Ex.: senha de bloqueio com a central"></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarRast('${id}')">Salvar</button></div>`);
+}
+function salvarRast(id){const o=form("frs");if(o.link&&!/^https?:\/\//i.test(o.link))o.link="https://"+o.link;vei(id).rastreador=o;salvar();fechar();render();toast("Rastreador salvo")}
+function bloquear(id){
+  const v=vei(id),r=v.rastreador||{},vai=!v.bloqueado;
+  abrir(`<h2 style="color:${vai?"var(--bad)":"var(--ok)"}">${vai?"🔒 Bloquear":"🔓 Desbloquear"} ${esc(v.placa)}</h2>
+   ${vai?`<div class="card" style="background:#fde7e7;border-color:#f5c2c2"><b>Atenção:</b> só bloqueie com o veículo parado ou em local seguro. Bloquear o motor com o carro em movimento pode causar acidente.</div>`:""}
+   <div id="fbl"><label>Motivo</label><select name="motivo">${(vai?["Aluguel em atraso","Fim do contrato","Roubo / furto","Uso indevido","Outro"]:["Pagamento recebido","Situação resolvida","Veículo recuperado","Outro"]).map(m=>`<option>${m}</option>`).join("")}</select></div>
+   <p class="mut">${r.link||r.central?"1. Faça o "+(vai?"bloqueio":"desbloqueio")+" na plataforma ou pela central. 2. Toque em Registrar.":"Configure o rastreador deste carro para ter o link e o telefone da central aqui."}</p>
+   <div class="acts" style="flex-wrap:wrap">${r.link?`<a class="btn sec sm" target="_blank" href="${esc(r.link)}">Abrir plataforma</a>`:""}${r.central?`<a class="btn sec sm" href="tel:${esc(String(r.central).replace(/[^\d+]/g,""))}">Ligar ${esc(r.central)}</a>`:""}</div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:${vai?"var(--bad)":"var(--ok)"}" onclick="registrarBloq('${id}',${vai})">Registrar ${vai?"bloqueio":"desbloqueio"}</button></div>`);
+}
+function registrarBloq(id,vai){
+  const v=vei(id),o=form("fbl"),d=new Date();
+  v.bloqueado=vai;S.bloqueios=S.bloqueios||[];
+  S.bloqueios.push({id:uid(),vid:id,acao:vai?"bloqueio":"desbloqueio",motivo:o.motivo,quando:d.toISOString(),quandoTxt:fmtD(hoje())+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")});
+  salvar();render();
+  abrir(`<h2>${vai?"Bloqueio":"Desbloqueio"} registrado</h2><p>${esc(v.placa)} agora aparece como <b>${vai?"bloqueado":"liberado"}</b>.</p>${v.motWhats?`<a class="btn wa" style="display:block;text-align:center" target="_blank" href="${linkWa(v.motWhats,vai?"Olá "+((v.motNome||"").split(" ")[0]||"")+", o veículo "+v.placa+" foi bloqueado. Motivo: "+o.motivo+". Fale com a locadora para regularizar.":"Olá "+((v.motNome||"").split(" ")[0]||"")+", o veículo "+v.placa+" foi desbloqueado. Obrigado!")}">Avisar o cliente no WhatsApp</a>`:""}<div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
+}
+
+function veiculos(){
+  return voltar("Veículos")+`<h2>Frota <button class="btn sm" onclick="novoVeiculo()">+ Veículo</button></h2>`+
+  (S.veiculos.length?S.veiculos.map(v=>{
+    const sts=(v.plano||[]).map(p=>statusPlano(v,p).st);const pior=sts.includes("vencido")?"vencido":sts.includes("proximo")?"proximo":"ok";
+    return `<div class="card" onclick="verVeiculo('${v.id}')" style="cursor:pointer"><div class="row"><div><div class="big">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")}</div></div><span class="pill ${nivel(pior)}">${pior==="vencido"?"Vencido":pior==="proximo"?"Atenção":"Em dia"}</span></div></div>`}).join("")
+  :`<div class="card vazio">Nenhum veículo cadastrado.</div>`);
+}
+
+function novoVeiculo(id){
+  const v=id?vei(id):{};
+  abrir(`<h2>${id?"Editar":"Novo"} veículo</h2><div id="fv">
+   <div class="g2"><div><label>Placa</label><input name="placa" value="${esc(v.placa)}" placeholder="ABC1D23"></div><div><label>Renavam</label><input name="renavam" inputmode="numeric" maxlength="11" value="${esc(v.renavam)}" placeholder="11 números"></div></div>
+   <div class="g2"><div><label>Modelo</label><input name="modelo" value="${esc(v.modelo)}" placeholder="Peugeot Expert 1.6 HDi"></div><div><label>Ano</label><input name="ano" value="${esc(v.ano)}"></div></div>
+   <label>Km atual</label><input name="km" type="number" value="${esc(v.km)}">
+   <div class="g2"><div><label>Cliente / motorista</label><input name="motNome" value="${esc(v.motNome)}"></div><div><label>WhatsApp do cliente</label><input name="motWhats" value="${esc(v.motWhats)}" placeholder="48 99999-9999"></div></div>
+   <label>Usuário de acesso do cliente</label><input name="clienteUser" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: felipe">
+   <div class="g2"><div><label>Valor do aluguel (R$)</label><input name="aluguel" type="number" step="0.01" value="${esc(v.aluguel)}"></div><div><label>Cobrança</label><select name="cobranca">${["Semanal","Quinzenal","Mensal"].map(c=>`<option ${v.cobranca===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
+   <label>Próximo vencimento</label><input name="proxVenc" type="date" value="${esc(v.proxVenc)}">
+  </div><div class="acts">${id?`<button class="btn del" onclick="excluirVeiculo('${id}')">Excluir</button>`:""}<button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarVeiculo('${id||""}')">Salvar</button></div>`);
+}
+function salvarVeiculo(id){
+  const o=form("fv");if(!o.placa||!o.modelo)return toast("Preencha placa e modelo");
+  o.placa=o.placa.toUpperCase();o.km=+o.km||0;o.aluguel=+o.aluguel||0;o.clienteUser=(o.clienteUser||"").toLowerCase();o.renavam=(o.renavam||"").replace(/\D/g,"");
+  if(o.renavam&&o.renavam.length<9)return toast("Renavam incompleto");
+  if(o.renavam)o.renavam=o.renavam.padStart(11,"0");
+  if(id)Object.assign(vei(id),o);else S.veiculos.push(Object.assign({id:uid(),plano:PLANO_PADRAO.map(p=>({...p,id:uid(),ultKm:"",ultData:""}))},o));
+  salvar();fechar();render();toast("Veículo salvo");
+}
+function excluirVeiculo(id){abrir(`<h2>Excluir veículo?</h2><p class="mut">O histórico dele também será apagado.</p><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="confExcluir('${id}')">Excluir</button></div>`)}
+function confExcluir(id){S.veiculos=S.veiculos.filter(v=>v.id!==id);["manut","gastos","docs","multas","ocorr","vistorias"].forEach(k=>S[k]=S[k].filter(x=>x.vid!==id));salvar();fechar();ir("veiculos")}
+
+function verVeiculo(id){
+  const v=vei(id);
+  abrir(`<div class="row"><h2 style="margin:0">${esc(v.placa)} · ${esc(v.modelo)}</h2><button class="btn sec sm" onclick="novoVeiculo('${id}')">Editar</button></div>
+   <p class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")} · ${v.renavam?"Renavam "+esc(v.renavam):`<span style="color:var(--warn)">sem Renavam</span>`} · ${ultimaVist(id)?"vistoria "+fmtD(ultimaVist(id).data):"sem vistoria"}</p>
+   <div class="card"><div class="row"><div><div class="big" style="font-size:15px">📄 Contrato</div><div class="mut">${v.contrato?esc(v.contrato.nome||"Anexado"):"Nenhum contrato anexado"}</div></div>${v.contrato?`<a class="btn sec sm" style="text-decoration:none" href="${esc(v.contrato.url)}" target="_blank">Abrir</a>`:""}</div>
+    <div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input type="file" id="arqContrato" accept="application/pdf,image/*" style="flex:1"><button class="btn sm" id="btnCt" onclick="anexarContrato('${id}')">${v.contrato?"Trocar":"Anexar"}</button></div></div>
+   ${v.aluguel?`<p class="mut">Aluguel: ${fmtR(v.aluguel)} ${esc((v.cobranca||"").toLowerCase())}${v.proxVenc?" · próximo vencimento "+fmtD(v.proxVenc):""}${v.clienteUser?" · acesso: "+esc(v.clienteUser):""}</p>`:""}
+   <h2 style="font-size:15px">Plano de manutenção <button class="info" onclick="alert0()">!</button></h2>
+   ${(v.plano||[]).map(p=>{const s=statusPlano(v,p);
+     const pct=s.faltaKm!=null&&p.km?Math.max(0,Math.min(100,100-(s.faltaKm/p.km)*100)):s.faltaD!=null&&p.meses?Math.max(0,Math.min(100,100-(s.faltaD/(p.meses*30))*100)):0;
+     const cor=s.st==="vencido"?"var(--bad)":s.st==="proximo"?"var(--warn)":"var(--ok)";
+     return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(p.nome)}</div><div class="mut">${s.st==="semdado"?"Informe a última troca":`Próxima: ${s.kmProx!=null?fmtK(s.kmProx):""}${s.kmProx!=null&&s.dataProx?" ou ":""}${s.dataProx?fmtD(s.dataProx):""}`}</div></div>
+      <button class="btn sec sm" onclick="registrar('${id}','${p.id}')">Feito</button></div>${s.st!=="semdado"?`<div class="bar"><div style="width:${pct}%;background:${cor}"></div></div>`:""}</div>`}).join("")}
+   <button class="btn sec sm" onclick="novoItemPlano('${id}')">+ Item no plano</button>
+   <div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`);
+}
+async function anexarContrato(id){
+  const f=$("#arqContrato").files[0];if(!f)return toast("Escolha o arquivo do contrato");
+  const b=$("#btnCt");b.disabled=true;b.textContent="Enviando...";
+  const arq=await subirArquivo(f);
+  if(!arq){b.disabled=false;b.textContent="Anexar";return toast("Não consegui enviar o arquivo")}
+  vei(id).contrato=arq;salvar();toast("Contrato anexado");verVeiculo(id);
+}
+function alert0(){info("Cada item vence pelo que chegar primeiro: quilometragem ou tempo. Toque em \"Feito\" quando a manutenção for realizada para registrar a km, a data e o valor. O valor entra automaticamente nos gastos.")}
+function registrar(vid,pid){
+  const v=vei(vid),p=v.plano.find(x=>x.id===pid);
+  abrir(`<h2>${esc(p.nome)}</h2><div id="fr">
+   <div class="g2"><div><label>Km na troca</label><input name="km" type="number" value="${v.km||""}"></div><div><label>Data</label><input name="data" type="date" value="${hoje()}"></div></div>
+   <div class="g2"><div><label>Valor (R$)</label><input name="valor" type="number" step="0.01"></div><div><label>Oficina</label><input name="oficina"></div></div>
+   <div class="g2"><div><label>Trocar a cada (km)</label><input name="cadaKm" type="number" value="${p.km||""}"></div><div><label>Ou a cada (meses)</label><input name="cadaM" type="number" value="${p.meses||""}"></div></div>
+   <label>Observação</label><input name="obs">
+  </div><div class="acts"><button class="btn sec" onclick="verVeiculo('${vid}')">Voltar</button><button class="btn" onclick="salvarReg('${vid}','${pid}')">Salvar</button></div>`);
+}
+function salvarReg(vid,pid){
+  const v=vei(vid),p=v.plano.find(x=>x.id===pid),o=form("fr");
+  p.ultKm=+o.km||0;p.ultData=o.data;p.km=+o.cadaKm||0;p.meses=+o.cadaM||0;
+  if(p.ultKm>(+v.km||0))v.km=p.ultKm;
+  S.manut.push({id:uid(),vid,item:p.nome,km:p.ultKm,data:o.data,valor:+o.valor||0,oficina:o.oficina,obs:o.obs});
+  if(+o.valor)S.gastos.push({id:uid(),vid,data:o.data,cat:"Manutenção",desc:p.nome+(o.oficina?" - "+o.oficina:""),valor:+o.valor});
+  salvar();toast("Manutenção registrada");verVeiculo(vid);render();
+}
+function novoItemPlano(vid){
+  abrir(`<h2>Novo item no plano</h2><div id="fp"><label>Nome</label><input name="nome" placeholder="Ex.: Troca de amortecedores">
+   <div class="g2"><div><label>A cada (km)</label><input name="km" type="number"></div><div><label>Ou a cada (meses)</label><input name="meses" type="number"></div></div></div>
+   <div class="acts"><button class="btn sec" onclick="verVeiculo('${vid}')">Voltar</button><button class="btn" onclick="salvarItem('${vid}')">Salvar</button></div>`);
+}
+function salvarItem(vid){const o=form("fp");if(!o.nome)return toast("Informe o nome");vei(vid).plano.push({id:uid(),nome:o.nome,km:+o.km||0,meses:+o.meses||0,ultKm:"",ultData:""});salvar();verVeiculo(vid)}
+
+function controle(){
+  const t={manut:"Manutenções",vistorias:"Vistorias",pagamentos:"Pagamentos",ocorr:"Solicitações",docs:"Documentos",multas:"Multas"};
+  let h=`<div class="tabs">${Object.entries(t).map(([k,n])=>`<button class="${sub===k?"on":""}" onclick="sub='${k}';render()">${n}</button>`).join("")}</div>`;
+  return h+bloco(sub);
+}
+function bloco(sub){
+  let h="";
+  if(sub==="manut"){
+    const l=[...S.manut].sort((a,b)=>b.data.localeCompare(a.data));
+    h+=`<h2>Histórico de manutenções</h2>`+(l.length?l.map(m=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(m.item)}</div><div class="mut">${esc(vei(m.vid)?.placa||"-")} · ${fmtD(m.data)} · ${fmtK(m.km)}${m.oficina?" · "+esc(m.oficina):""}</div></div>${+m.valor?`<b>${fmtR(m.valor)}</b>`:""}</div></div>`).join(""):`<div class="card vazio">Registre manutenções pelo plano de cada veículo.</div>`);
+  }
+  if(sub==="vistorias"){
+    const l=[...(S.vistorias||[])].sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+    h+=`<h2>Vistorias <span><button class="info" onclick="info('Vistoria do dono: feita na entrega do carro ao motorista, serve de referência. Vistoria do motorista: semanal, feita pela área dele. Abra uma vistoria do motorista e toque em Comparar com a entrega para a IA apontar o que mudou nas fotos. Itens marcados como Ruim viram um problema relatado.')">!</button> <button class="btn sm" onclick="novaVistoria('dono')">+ Vistoria do dono</button></span></h2>`+(l.length?l.map(x=>`<div class="card" style="cursor:pointer" onclick="verVistoria('${x.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc(vei(x.vid)?.placa||"-")} · ${fmtD(x.data)}</div><div class="mut">${tipoVist(x)} · ${fmtK(x.km)} · ${esc(x.mot||"")}</div></div><div style="text-align:right"><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span>${x.ia?`<br><span class="pill ${pillIA(x.ia.nivel)}" style="display:inline-block;margin-top:4px">${txtIA(x.ia.nivel)}</span>`:""}</div></div>
+     ${(x.fotos||[]).length?`<div style="display:flex;gap:6px;margin-top:8px;overflow-x:auto">${x.fotos.map(f=>`<img src="${esc(f.url)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none">`).join("")}</div>`:""}</div>`).join(""):`<div class="card vazio">Nenhuma vistoria ainda. O motorista faz pela área dele.</div>`);
+  }
+  if(sub==="pagamentos"){
+    const l=[...(S.pagamentos||[])].sort((a,b)=>(a.status==="enviado"?0:1)-(b.status==="enviado"?0:1)||(b.data||"").localeCompare(a.data||""));
+    h+=`<h2>Pagamentos dos clientes <button class="info" onclick="info('O cliente paga pelo PIX da locadora e envia o comprovante. Confira na sua conta e toque em Confirmar: o próximo vencimento do carro avança sozinho.')">!</button></h2>`+(l.length?l.map(p=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(vei(p.vid)?.placa||"-")} · ${fmtR(p.valor)}</div><div class="mut">Enviado ${fmtD(p.data)}${p.venc?" · venc. "+fmtD(p.venc):""}${p.mot?" · "+esc(p.mot):""}</div></div><span class="pill ${p.status==="confirmado"?"p-ok":p.status==="recusado"?"p-bad":"p-warn"}">${p.status==="confirmado"?"Confirmado":p.status==="recusado"?"Recusado":"Conferir"}</span></div>
+     <div class="acts" style="margin-top:8px">${p.comp?`<a class="btn sec sm" style="text-decoration:none" href="${esc(p.comp.url)}" target="_blank">Ver comprovante</a>`:""}${p.status==="enviado"?`<button class="btn del" onclick="statusPag('${p.id}','recusado')">Recusar</button><button class="btn sm" onclick="statusPag('${p.id}','confirmado')">Confirmar</button>`:""}</div></div>`).join(""):`<div class="card vazio">Nenhum comprovante enviado ainda.</div>`);
+  }
+  if(sub==="docs"){
+    h+=`<h2>Documentos <button class="btn sm" onclick="novoDoc()">+ Documento</button></h2>`+lista(S.docs,d=>[d.tipo,`${esc(vei(d.vid)?.placa||"-")} · vence ${fmtD(d.venc)}${d.valor?" · "+fmtR(d.valor):""}`,statusData(d.venc,d.pago),d.pago],"docs","Nenhum documento. Cadastre IPVA, licenciamento e seguro.");
+  }
+  if(sub==="multas"){
+    h+=`<h2>Multas <button class="btn sm" onclick="novaMulta()">+ Multa</button></h2>`+lista(S.multas,m=>[m.desc||"Multa",`${esc(vei(m.vid)?.placa||"-")} · ${fmtD(m.data)} · ${esc(m.mot||"motorista não informado")} · ${fmtR(m.valor)}`,statusData(m.venc,m.pago),m.pago],"multas","Nenhuma multa registrada.");
+  }
+  if(sub==="ocorr"){
+    const l=[...S.ocorr].sort((a,b)=>(a.resolvido?1:0)-(b.resolvido?1:0));
+    h+=`<h2>Solicitações dos clientes</h2>`+(l.length?l.map(o=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(o.desc)}</div><div class="mut">${esc(vei(o.vid)?.placa||"-")} · ${fmtD(o.data)} · ${esc(o.mot||"")}</div>${o.foto?`<img src="${o.foto}" style="max-width:120px;border-radius:8px;margin-top:6px">`:""}</div>${o.resolvido?`<span class="pill p-ok">Resolvido</span>`:`<button class="btn sec sm" onclick="resolver('${o.id}')">Resolvido</button>`}</div></div>`).join(""):`<div class="card vazio">Nenhuma solicitação dos clientes.</div>`);
+  }
+  return h;
+}
+function lista(arr,f,col,vazio){
+  if(!arr.length)return `<div class="card vazio">${vazio}</div>`;
+  return [...arr].sort((a,b)=>(a.venc||"").localeCompare(b.venc||"")).map(x=>{const[t,d,st,pago]=f(x);
+   return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(t)}</div><div class="mut">${d}</div></div><span class="pill ${nivel(st)}">${pago?"Pago":st==="vencido"?"Vencido":st==="proximo"?"Vence logo":"Em dia"}</span></div>
+   <div class="acts" style="margin-top:8px"><button class="btn del" onclick="apagar('${col}','${x.id}')">Excluir</button>${pago?"":`<button class="btn sec sm" onclick="pagar('${col}','${x.id}')">Marcar pago</button>`}</div></div>`}).join("");
+}
+function apagar(col,id){S[col]=S[col].filter(x=>x.id!==id);salvar();render()}
+function pagar(col,id){const x=S[col].find(y=>y.id===id);x.pago=true;if(+x.valor)S.gastos.push({id:uid(),vid:x.vid,data:hoje(),cat:col==="docs"?"Documentos":"Multas",desc:col==="docs"?x.tipo:(x.desc||"Multa"),valor:+x.valor});salvar();render();toast("Pago e lançado nos gastos")}
+function proxData(d,c){const x=new Date((d||hoje())+"T12:00");if(c==="Mensal")x.setMonth(x.getMonth()+1);else x.setDate(x.getDate()+(c==="Quinzenal"?15:7));return iso(x)}
+function statusPag(id,st){const p=S.pagamentos.find(y=>y.id===id);p.status=st;p.conferido=hoje();
+  if(st==="confirmado"){const v=vei(p.vid);if(v&&v.proxVenc&&(!p.venc||p.venc===v.proxVenc))v.proxVenc=proxData(v.proxVenc,v.cobranca)}
+  salvar();render();toast(st==="confirmado"?"Pagamento confirmado":"Pagamento recusado")}
+function resolver(id){S.ocorr.find(o=>o.id===id).resolvido=true;salvar();render()}
+function semVei(){if(!S.veiculos.length){toast("Cadastre um veículo primeiro");return true}}
+function novoDoc(){if(semVei())return;abrir(`<h2>Novo documento</h2><div id="fd"><label>Veículo</label><select name="vid">${optsVei()}</select>
+  <label>Tipo</label><select name="tipo"><option>IPVA</option><option>Licenciamento</option><option>Seguro</option><option>Seguro obrigatório</option><option>Outro</option></select>
+  <div class="g2"><div><label>Vencimento</label><input name="venc" type="date"></div><div><label>Valor (R$)</label><input name="valor" type="number" step="0.01"></div></div></div>
+  <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarDoc()">Salvar</button></div>`)}
+function salvarDoc(){const o=form("fd");if(!o.venc)return toast("Informe o vencimento");S.docs.push({id:uid(),...o,valor:+o.valor||0,pago:false});salvar();fechar();render()}
+function novaMulta(){if(semVei())return;abrir(`<h2>Nova multa</h2><div id="fm"><label>Veículo</label><select name="vid" onchange="this.form">${optsVei()}</select>
+  <label>Descrição</label><input name="desc" placeholder="Ex.: Excesso de velocidade BR-101">
+  <div class="g2"><div><label>Data da infração</label><input name="data" type="date"></div><div><label>Vencimento</label><input name="venc" type="date"></div></div>
+  <div class="g2"><div><label>Valor (R$)</label><input name="valor" type="number" step="0.01"></div><div><label>Motorista</label><input name="mot"></div></div></div>
+  <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarMulta()">Salvar</button></div>`)}
+function salvarMulta(){const o=form("fm");if(!o.mot)o.mot=vei(o.vid)?.motNome||"";S.multas.push({id:uid(),...o,valor:+o.valor||0,pago:false});salvar();fechar();render()}
+
+function gastos(){
+  const mes=hoje().slice(0,7);
+  const doMes=S.gastos.filter(g=>(g.data||"").startsWith(mes));
+  const porV={};doMes.forEach(g=>porV[g.vid]=(porV[g.vid]||0)+(+g.valor||0));
+  const l=[...S.gastos].sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+  return `<h2>Gastos <button class="btn sm" onclick="novoGasto()">+ Gasto</button></h2>
+  <div class="card"><div class="mut">Total no mês</div><div class="big" style="font-size:22px">${fmtR(doMes.reduce((s,g)=>s+(+g.valor||0),0))}</div>
+  ${Object.entries(porV).map(([vid,t])=>`<div class="row mut" style="margin-top:4px"><span>${esc(vei(vid)?.placa||"-")}</span><span>${fmtR(t)}</span></div>`).join("")}</div>
+  ${l.length?l.map(g=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(g.desc||g.cat)}</div><div class="mut">${esc(vei(g.vid)?.placa||"-")} · ${esc(g.cat)} · ${fmtD(g.data)}</div></div><div style="text-align:right"><b>${fmtR(g.valor)}</b><br><button class="btn del" onclick="apagar('gastos','${g.id}')">Excluir</button></div></div></div>`).join(""):`<div class="card vazio">Nenhum gasto lançado.</div>`}`;
+}
+function novoGasto(){if(semVei())return;abrir(`<h2>Novo gasto</h2><div id="fg"><label>Veículo</label><select name="vid">${optsVei()}</select>
+  <div class="g2"><div><label>Categoria</label><select name="cat"><option>Combustível</option><option>Manutenção</option><option>Pneus</option><option>Lavagem</option><option>Pedágio</option><option>Documentos</option><option>Multas</option><option>Outro</option></select></div><div><label>Data</label><input name="data" type="date" value="${hoje()}"></div></div>
+  <div class="g2"><div><label>Valor (R$)</label><input name="valor" type="number" step="0.01"></div><div><label>Descrição</label><input name="desc"></div></div></div>
+  <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarGasto()">Salvar</button></div>`)}
+function salvarGasto(){const o=form("fg");if(!+o.valor)return toast("Informe o valor");S.gastos.push({id:uid(),...o,valor:+o.valor});salvar();fechar();render()}
+
+let motVid=null,logUser="";
+function veiCliente(){const m=S.veiculos.filter(v=>logUser&&(v.clienteUser||"").toLowerCase()===logUser);return m.length===1?m[0]:null}
+function pagPendente(vid){return (S.pagamentos||[]).find(p=>p.vid===vid&&p.status==="enviado")}
+function motorista(){
+  if(!S.veiculos.length)return `<div class="card vazio">A locadora ainda não cadastrou veículos.</div>`;
+  const fixo=perfil==="mot"&&!isDono?veiCliente():null;
+  if(fixo)motVid=fixo.id;
+  if(!motVid||!vei(motVid))motVid=S.veiculos[0].id;
+  const v=vei(motVid),pend=vistAtrasada(v.id),pp=pagPendente(v.id);
+  const dv=v.proxVenc?dias(v.proxVenc):null;
+  const pagInfo=!v.aluguel?"":pp?`<span class="pill p-warn">Comprovante em análise</span>`:dv!=null&&dv<0?`<span class="pill p-bad">Atrasado desde ${fmtD(v.proxVenc)}</span>`:dv!=null&&dv<=3?`<span class="pill p-warn">Vence ${dv===0?"hoje":fmtD(v.proxVenc)}</span>`:v.proxVenc?`<span class="pill p-ok">Próximo: ${fmtD(v.proxVenc)}</span>`:"";
+  return `${fixo?"":`<label>Veículo</label><select onchange="motVid=this.value;render()">${optsVei(motVid)}</select>`}
+  <div class="card cli-top"><div class="mut">Olá${v.motNome?", "+esc(v.motNome.split(" ")[0]):""} 👋</div><div class="big" style="font-size:20px;margin-top:2px">${esc(v.modelo)}</div><div class="mut">${esc(v.placa)} · ${fmtK(v.km)}</div></div>
+  <div class="cli-grid">
+   <button class="cli-btn" onclick="novaVistoria()"><i>📸</i><b>Fazer vistoria semanal</b>${pend?`<span class="pill p-warn">Pendente</span>`:`<span class="pill p-ok">Em dia</span>`}</button>
+   <button class="cli-btn" onclick="efetuarPagamento()"><i>💲</i><b>Efetuar pagamento</b>${pagInfo}</button>
+   <button class="cli-btn" onclick="solicitarManut()"><i>🔧</i><b>Solicitar manutenção</b></button>
+   <button class="cli-btn" onclick="verContrato()"><i>📄</i><b>Acessar contrato</b></button>
+   <button class="cli-btn cli-sos" onclick="acionarSeguro()"><i>🚨</i><b>Acionar seguro / guincho</b><span>Atendimento de emergência</span></button>
+  </div>`;
+}
+function efetuarPagamento(){
+  const v=vei(motVid),E=S.empresa||{};
+  if(!v.aluguel)return abrir(`<h2>Pagamento</h2><p class="mut">A locadora ainda não cadastrou o valor do aluguel deste veículo.</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`);
+  const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",v.aluguel,v.placa):"";
+  const pp=pagPendente(v.id);
+  abrir(`<h2>Pagamento do aluguel</h2>
+   <div class="card" style="text-align:center"><div class="mut">Valor${v.cobranca?" "+esc(v.cobranca).toLowerCase():""}</div><div class="big" style="font-size:28px">${fmtR(v.aluguel)}</div>${v.proxVenc?`<div class="mut">Vencimento: ${fmtD(v.proxVenc)}</div>`:""}</div>
+   ${pp?`<div class="card" style="background:#fff3dc">Você já enviou um comprovante em ${fmtD(pp.data)}. A locadora está conferindo.</div>`:""}
+   ${pix?`<h2 style="font-size:15px">Pague com PIX</h2><div id="qr" style="display:flex;justify-content:center;margin:6px 0 10px"></div>
+     <label>PIX copia e cola</label><textarea readonly rows="3" id="pixTxt" style="font-size:12px">${esc(pix)}</textarea>
+     <button class="btn sec" style="width:100%;margin-top:8px" onclick="copiarPix()">Copiar código PIX</button>
+     <p class="mut" style="font-size:12px">Chave: ${esc(E.pix)} · ${esc(E.nome||"")}</p>`
+   :`<p class="mut">A locadora ainda não cadastrou a chave PIX. Fale com ela para pagar.</p>`}
+   <h2 style="font-size:15px;margin-top:14px">Já pagou?</h2>
+   <label>Foto ou PDF do comprovante</label><input type="file" id="comp" accept="image/*,application/pdf">
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button><button class="btn" id="btnComp" onclick="enviarComprovante()">Enviar comprovante</button></div>`);
+  if(pix)desenharQR(pix);
+}
+function desenharQR(txt){const el=$("#qr");if(!el)return;const go=()=>{try{new QRCode(el,{text:txt,width:200,height:200,correctLevel:QRCode.CorrectLevel.M})}catch(e){}};if(window.QRCode)return go();if(window._qrLoading)return setTimeout(()=>desenharQR(txt),400);window._qrLoading=true;const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";s.onload=go;document.head.appendChild(s)}
+async function copiarPix(){try{await navigator.clipboard.writeText($("#pixTxt").value);toast("Código PIX copiado")}catch(e){$("#pixTxt").select();toast("Segure no código e copie")}}
+async function subirArquivo(file){
+  if(file.type.startsWith("image/")){const f=await subirFoto(file);return f?{...f,nome:file.name,tipo:"img"}:null}
+  const as=await getAssets();if(!as)return null;
+  try{const r=await as.upload(file);return{id:r.id,url:"/_blob/"+r.id,nome:file.name,tipo:"pdf"}}catch(e){return null}
+}
+async function enviarComprovante(){
+  const v=vei(motVid),f=$("#comp").files[0];if(!f)return toast("Escolha o comprovante");
+  const b=$("#btnComp");b.disabled=true;b.textContent="Enviando...";
+  const arq=await subirArquivo(f);
+  if(!arq){b.disabled=false;b.textContent="Enviar comprovante";return toast("Não consegui enviar o arquivo")}
+  S.pagamentos=S.pagamentos||[];
+  S.pagamentos.push({id:uid(),vid:v.id,data:hoje(),valor:+v.aluguel||0,venc:v.proxVenc||"",comp:arq,mot:v.motNome||"",status:"enviado"});
+  salvar();fechar();render();toast("Comprovante enviado à locadora");
+}
+let urgManut="normal";
+function solicitarManut(){
+  urgManut="normal";
+  abrir(`<h2>Solicitar manutenção</h2><div id="fsm">
+   <label>O que está acontecendo?</label><textarea name="desc" rows="3" placeholder="Ex.: barulho no freio, luz acesa no painel"></textarea>
+   <label>O carro está rodando?</label>
+   <div class="lg-tipos" style="margin-top:4px"><button type="button" class="lg-tipo on" id="u1" onclick="setUrg('normal')"><b>Sim, rodando</b><small>Pode agendar</small></button><button type="button" class="lg-tipo" id="u2" onclick="setUrg('parado')"><b>Não, parado</b><small>Urgente</small></button></div>
+   <label>Foto (opcional)</label><input type="file" accept="image/*" capture="environment" id="fotoM"></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="btnM" onclick="enviarManut()">Enviar à locadora</button></div>`);
+}
+function setUrg(u){urgManut=u;$("#u1").classList.toggle("on",u==="normal");$("#u2").classList.toggle("on",u==="parado")}
+async function enviarManut(){
+  const v=vei(motVid),o=form("fsm");if(!o.desc)return toast("Conte o que está acontecendo");
+  const b=$("#btnM");b.disabled=true;b.textContent="Enviando...";
+  const f=$("#fotoM").files[0];let foto="";if(f){const r=await subirFoto(f);foto=r?r.url:""}
+  S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:v.motNome||"",desc:(urgManut==="parado"?"URGENTE – carro parado: ":"Manutenção solicitada: ")+o.desc,foto,urgente:urgManut==="parado",resolvido:false});
+  salvar();render();
+  const E=S.empresa||{};
+  abrir(`<h2>Pedido enviado ✅</h2><p>A locadora já recebeu sua solicitação${urgManut==="parado"?" como <b>urgente</b>":""}.</p>${E.whats?`<a class="btn wa" style="display:block;text-align:center;text-decoration:none" target="_blank" href="${linkWa(E.whats,"Olá! Solicitei manutenção no LocaGest.\nVeículo: "+v.placa+" "+v.modelo+"\n"+o.desc)}">Avisar também no WhatsApp</a><p class="mut" style="text-align:center">WhatsApp da locadora: ${esc(E.whats)}</p>`:""}<div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
+}
+function verContrato(){
+  const v=vei(motVid),c=v.contrato;
+  if(!c)return abrir(`<h2>Contrato</h2><p class="mut">A locadora ainda não anexou o contrato deste veículo.</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`);
+  abrir(`<h2>Contrato · ${esc(v.placa)}</h2>${c.tipo==="img"?`<img src="${esc(c.url)}" style="width:100%;border-radius:10px">`:""}
+   <a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${esc(c.url)}" target="_blank">Abrir contrato${c.tipo==="pdf"?" (PDF)":""}</a>
+   <p class="mut" style="text-align:center">${esc(c.nome||"")}</p><div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
+}
+function telBloco(rot,num){if(!num)return "";const n=String(num).replace(/[^\d+]/g,"");return `<div class="card"><div class="mut">${rot}</div><div class="big" style="font-size:22px">${esc(num)}</div><a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:8px;background:var(--bad)" href="tel:${esc(n)}">Ligar agora</a></div>`}
+function acionarSeguro(){
+  const v=vei(motVid),E=S.empresa||{};
+  abrir(`<h2 style="color:var(--bad)">🚨 Emergência</h2>
+   <p class="mut">Se houver feridos, ligue <b>192</b> (SAMU) ou <b>193</b> (Bombeiros). Sinalize o local e fique em segurança.</p>
+   ${telBloco("Guincho 24h",E.guincho)}${telBloco("Seguro / assistência"+(E.apolice?" · apólice "+esc(E.apolice):""),E.seguro)}
+   ${!E.guincho&&!E.seguro?`<p class="mut">A locadora ainda não cadastrou os telefones de guincho e seguro.</p>`:""}
+   ${E.whats?`<a class="btn wa" style="display:block;text-align:center;text-decoration:none" target="_blank" href="${linkWa(E.whats,"🚨 Preciso de ajuda (guincho/seguro).\nVeículo: "+v.placa+" "+v.modelo+"\nLocal: ")}">Avisar a locadora no WhatsApp</a>`:""}
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
+  const ja=S.ocorr.some(o=>o.vid===v.id&&o.data===hoje()&&!o.resolvido&&(o.desc||"").startsWith("Cliente abriu o botão de emergência"));
+  if(!ja){S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:v.motNome||"",desc:"Cliente abriu o botão de emergência (seguro/guincho)",foto:"",urgente:true,resolvido:false});salvar()}
+}
+function crc16(s){let c=0xFFFF;for(let i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,"0")}
+function semAcento(s){return String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9 ]/g,"").toUpperCase().trim()}
+function pixPayload(chave,nome,cidade,valor,txid){
+  const f=(id,v)=>id+String(v.length).padStart(2,"0")+v;
+  const ga=f("00","br.gov.bcb.pix")+f("01",String(chave).trim());
+  let p=f("00","01")+f("26",ga)+f("52","0000")+f("53","986")+(+valor?f("54",(+valor).toFixed(2)):"")+f("58","BR")+f("59",semAcento(nome).slice(0,25)||"LOCADORA")+f("60",semAcento(cidade).slice(0,15)||"BRASIL")+f("62",f("05",(semAcento(txid).replace(/ /g,"")||"***").slice(0,25)))+"6304";
+  return p+crc16(p);
+}
+function lancarKm(){const k=+document.querySelector("#fk [name=km]").value,v=vei(motVid);if(!k)return toast("Digite a km");if(k<(+v.km||0))return toast("Km menor que a atual");v.km=k;salvar();render();toast("Km atualizada")}
+function reduzir(file){return new Promise(r=>{if(!file)return r("");const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),m=480,s=Math.min(1,m/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6))};im.onerror=()=>r("");im.src=fr.result};fr.readAsDataURL(file)})}
+async function relatar(){const o=form("fo");if(!o.desc)return toast("Descreva o problema");const foto=await reduzir($("#foto").files[0]);S.ocorr.push({id:uid(),vid:motVid,data:hoje(),mot:o.mot,desc:o.desc,foto,resolvido:false});salvar();render();toast("Enviado ao dono")}
+
+// ---------- Vistoria ----------
+function pillGeral(g){return g==="Ruim"?"p-bad":g==="Regular"?"p-warn":"p-ok"}
+let assetsNS;
+async function getAssets(){if(assetsNS!==undefined)return assetsNS;try{assetsNS=window.claude&&claude.use?await claude.use("assets"):null}catch(e){assetsNS=null}return assetsNS}
+function imgCanvas(file,max){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),s=Math.min(1,max/Math.max(im.width,im.height));c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);r(c)};im.onerror=()=>r(null);im.src=fr.result};fr.onerror=()=>r(null);fr.readAsDataURL(file)})}
+async function subirFoto(file){
+  const as=await getAssets();
+  if(as){try{const c=await imgCanvas(file,1280);if(!c)return null;const b=await new Promise(r=>c.toBlob(r,"image/jpeg",.72));const res=await as.upload(b);return{id:res.id,url:"/_blob/"+res.id}}catch(e){}}
+  const c=await imgCanvas(file,420);return c?{url:c.toDataURL("image/jpeg",.55)}:null;
+}
+let vistTipo="motorista";
+function novaVistoria(tipo){
+  vistTipo=tipo==="dono"?"dono":"motorista";
+  if(vistTipo==="dono"){if(semVei())return;if(!motVid||!vei(motVid))motVid=S.veiculos[0].id}
+  const v=vei(motVid);
+  abrir(`<h2>${vistTipo==="dono"?"Vistoria do dono":"Vistoria · "+esc(v.placa)}</h2><div id="fvi">
+   ${vistTipo==="dono"?`<label>Veículo</label><select onchange="motVid=this.value">${optsVei(motVid)}</select><p class="mut" style="margin:6px 0 0">Use na entrega do carro ao motorista. A IA compara as vistorias do motorista com esta.</p>`:""}
+   <div class="g2"><div><label>Km do painel</label><input name="km" type="number" inputmode="numeric" placeholder="${v.km||""}"></div><div><label>${vistTipo==="dono"?"Entregue para":"Motorista"}</label><input name="mot" value="${esc(v.motNome)}"></div></div>
+   <h2 style="font-size:15px;margin-top:16px">Fotos</h2>
+   ${FOTOS_VIST.map((f,i)=>`<label>${f}${f.startsWith("Painel")?" *":""}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
+   <h2 style="font-size:15px;margin-top:16px">Estado do carro</h2>
+   ${ITENS_VIST.map((it,i)=>`<div class="row" style="margin-top:8px"><span>${it}</span><select data-item="${i}" style="width:130px"><option>Bom</option><option>Atenção</option><option>Ruim</option></select></div>`).join("")}
+   <label style="margin-top:14px">Estado geral</label><select name="geral"><option>Bom</option><option>Regular</option><option>Ruim</option></select>
+   <label>Observações</label><textarea name="obs" rows="2" placeholder="Ex.: risco na porta traseira"></textarea>
+  </div><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="btnVist" onclick="salvarVistoria()">Salvar vistoria</button></div>`);
+}
+async function salvarVistoria(){
+  const v=vei(motVid),o=form("fvi"),km=+o.km;
+  if(!km)return toast("Digite a km do painel");
+  if(km<(+v.km||0))return toast("Km menor que a atual ("+fmtK(v.km)+")");
+  const inputs=[...document.querySelectorAll("#fvi [data-foto]")];
+  const painel=inputs.find(i=>FOTOS_VIST[i.dataset.foto].startsWith("Painel"));
+  if(!painel.files[0])return toast("Tire a foto do painel");
+  const itens={};document.querySelectorAll("#fvi [data-item]").forEach(s=>itens[ITENS_VIST[s.dataset.item]]=s.value);
+  const btn=$("#btnVist");btn.disabled=true;
+  const fotos=[];
+  for(const i of inputs){if(!i.files[0])continue;btn.textContent="Enviando fotos "+(fotos.length+1)+"...";const f=await subirFoto(i.files[0]);if(f)fotos.push({tipo:FOTOS_VIST[i.dataset.foto],...f})}
+  S.vistorias=S.vistorias||[];
+  S.vistorias.push({id:uid(),vid:v.id,tipo:vistTipo,data:hoje(),km,mot:o.mot,geral:o.geral,itens,obs:o.obs,fotos});
+  v.km=km;
+  const ruins=Object.entries(itens).filter(([,s])=>s==="Ruim").map(([k])=>k);
+  if(ruins.length||o.geral==="Ruim")S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:o.mot,desc:"Vistoria: "+(ruins.length?ruins.join(", ")+" em estado ruim":"estado geral ruim")+(o.obs?" · "+o.obs:""),foto:"",resolvido:false});
+  salvar();fechar();render();toast("Vistoria salva");
+}
+function tipoVist(x){return x.tipo==="dono"?"Dono":"Motorista"}
+function baseDono(x){return (S.vistorias||[]).filter(y=>y.vid===x.vid&&y.tipo==="dono"&&y.id!==x.id&&(y.data||"")<=(x.data||"")&&(y.fotos||[]).length).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
+function pillIA(n){return n==="grave"?"p-bad":n==="atencao"?"p-warn":"p-ok"}
+function txtIA(n){return n==="grave"?"IA: diferença grave":n==="atencao"?"IA: atenção":"IA: sem alterações"}
+function verVistoria(id){
+  const x=S.vistorias.find(y=>y.id===id),v=vei(x.vid);
+  const base=x.tipo!=="dono"?baseDono(x):null;
+  abrir(`<div class="row"><h2 style="margin:0">${esc(v?.placa||"-")} · ${fmtD(x.data)}</h2><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span></div>
+   <p class="mut">Vistoria do ${tipoVist(x).toLowerCase()} · ${fmtK(x.km)} · ${esc(x.mot||"")}</p>
+   ${x.ia?`<div class="card" style="background:#f7f9fc"><div class="row"><b>Comparação com a entrega</b><span class="pill ${pillIA(x.ia.nivel)}">${txtIA(x.ia.nivel)}</span></div><p style="margin:8px 0 0">${esc(x.ia.resumo)}</p>${(x.ia.diferencas||[]).map(d=>`<div class="mut" style="margin-top:6px">• <b>${esc(d.foto)}:</b> ${esc(d.descricao)}</div>`).join("")}<div class="mut" style="margin-top:8px">Comparado com a vistoria do dono de ${fmtD(x.ia.baseData)}</div></div>`:""}
+   ${isDono&&x.tipo!=="dono"?(base?`<div class="acts" style="justify-content:flex-start"><button class="btn sm" id="btnIA" onclick="compararIA('${x.id}')">${x.ia?"Comparar de novo com IA":"Comparar com a entrega (IA)"}</button></div>`:`<p class="mut">Para a IA comparar, faça antes uma vistoria do dono neste carro (Controle › Vistorias).</p>`):""}
+   ${Object.entries(x.itens||{}).map(([k,s])=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--ln)"><span>${esc(k)}</span><span class="pill ${s==="Ruim"?"p-bad":s==="Atenção"?"p-warn":"p-ok"}">${esc(s)}</span></div>`).join("")}
+   ${x.obs?`<p style="margin-top:12px">${esc(x.obs)}</p>`:""}
+   ${(x.fotos||[]).map(f=>`<div style="margin-top:12px"><div class="mut">${esc(f.tipo)}</div><img src="${esc(f.url)}" style="width:100%;border-radius:10px;margin-top:4px"></div>`).join("")}
+   <div class="acts">${isDono?`<button class="btn del" onclick="excluirVistoria('${x.id}')">Excluir</button><button class="btn sec" onclick="editarVistoria('${x.id}')">Editar</button>`:""}<button class="btn" onclick="fechar()">Fechar</button></div>`);
+}
+function editarVistoria(id){
+  if(!isDono)return;
+  const x=S.vistorias.find(y=>y.id===id);
+  abrir(`<h2>Editar vistoria</h2><div id="fev">
+   <label>Km</label><input name="km" type="number" value="${x.km||""}">
+   ${ITENS_VIST.map((it,i)=>`<div class="row" style="margin-top:8px"><span>${it}</span><select data-item="${i}" style="width:130px">${["Bom","Atenção","Ruim"].map(o=>`<option ${(x.itens||{})[it]===o?"selected":""}>${o}</option>`).join("")}</select></div>`).join("")}
+   <label style="margin-top:14px">Estado geral</label><select name="geral">${["Bom","Regular","Ruim"].map(o=>`<option ${x.geral===o?"selected":""}>${o}</option>`).join("")}</select>
+   <label>Observações</label><textarea name="obs" rows="2">${esc(x.obs)}</textarea></div>
+   <div class="acts"><button class="btn sec" onclick="verVistoria('${id}')">Voltar</button><button class="btn" onclick="salvarEdicaoVist('${id}')">Salvar</button></div>`);
+}
+function salvarEdicaoVist(id){
+  if(!isDono)return;
+  const x=S.vistorias.find(y=>y.id===id),o=form("fev");
+  x.km=+o.km||x.km;x.geral=o.geral;x.obs=o.obs;x.itens={};
+  document.querySelectorAll("#fev [data-item]").forEach(s=>x.itens[ITENS_VIST[s.dataset.item]]=s.value);
+  salvar();render();verVistoria(id);toast("Vistoria atualizada");
+}
+function excluirVistoria(id){if(!isDono)return;abrir(`<h2>Excluir vistoria?</h2><p class="mut">As fotos dela deixam de aparecer no sistema.</p><div class="acts"><button class="btn sec" onclick="verVistoria('${id}')">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="S.vistorias=S.vistorias.filter(x=>x.id!=='${id}');salvar();fechar();render()">Excluir</button></div>`)}
+
+async function compararIA(id){
+  if(!isDono)return;
+  const x=S.vistorias.find(y=>y.id===id),base=baseDono(x),btn=$("#btnIA");
+  if(!base)return toast("Falta a vistoria do dono");
+  let sample=null;try{sample=window.claude&&claude.use?await claude.use("sample"):null}catch(e){}
+  if(!sample)return toast("IA indisponível aqui");
+  let lim={};try{lim=await sample.limits()||{}}catch(e){}
+  if(!lim.images)return toast("A IA não está recebendo fotos agora");
+  const pares=FOTOS_VIST.map(t=>[t,(base.fotos||[]).find(f=>f.tipo===t),(x.fotos||[]).find(f=>f.tipo===t)]).filter(p=>p[1]&&p[2]);
+  if(!pares.length)return toast("Não há fotos do mesmo ângulo para comparar");
+  btn.disabled=true;btn.textContent="IA comparando as fotos...";
+  try{
+    const imgs=[],linhas=[];
+    for(const[t,a,b]of pares){imgs.push(await (await fetch(a.url)).blob());imgs.push(await (await fetch(b.url)).blob());linhas.push(`Imagem ${imgs.length-1}: ${t} na ENTREGA (${fmtD(base.data)}). Imagem ${imgs.length}: ${t} AGORA (${fmtD(x.data)}).`)}
+    const prompt=`Você é vistoriador de uma frota de veículos. Compare as fotos do mesmo carro (placa ${vei(x.vid)?.placa||""}) tiradas na entrega ao motorista com as fotos da vistoria atual, ângulo por ângulo. As imagens vêm em pares, nesta ordem:\n${linhas.join("\n")}\nProcure diferenças reais de estado: riscos, amassados, peças quebradas ou faltando, pneus diferentes ou murchos, vidros trincados, sujeira, luzes de alerta no painel e manchas ou danos no interior. Ignore diferenças de luz, ângulo, enquadramento e fundo. Se uma foto não permitir avaliar, diga isso. Responda só com JSON neste formato: {"nivel":"ok"|"atencao"|"grave","resumo":"uma frase em português","diferencas":[{"foto":"nome do ângulo","descricao":"o que mudou, em português"}]}`;
+    let r;
+    if(typeof sample.json==="function")r=await sample.json(prompt,{images:imgs,modelTier:"default"});
+    else{const t=(await sample(prompt,{images:imgs,modelTier:"default"})).text;r=JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1))}
+    x.ia={nivel:["ok","atencao","grave"].includes(r.nivel)?r.nivel:"atencao",resumo:String(r.resumo||""),diferencas:Array.isArray(r.diferencas)?r.diferencas.slice(0,10).map(d=>({foto:String(d.foto||""),descricao:String(d.descricao||"")})):[],baseData:base.data,em:hoje()};
+    if(x.ia.nivel==="grave")S.ocorr.push({id:uid(),vid:x.vid,data:hoje(),mot:x.mot,desc:"IA na vistoria: "+x.ia.resumo,foto:"",resolvido:false});
+    salvar();render();verVistoria(id);
+  }catch(e){btn.disabled=false;btn.textContent="Comparar com a entrega (IA)";toast(e&&e.code==="not_granted"?"Permissão da IA não concedida":e&&e.code==="rate_limited"?"Muitas análises seguidas, tente daqui a pouco":"Não consegui comparar agora")}
+}
+
+function config(){const E=S.empresa||{};abrir(`<h2>Dados da empresa</h2><div id="fe"><label>Nome da empresa</label><input name="nome" value="${esc(E.nome)}">
+  <div class="g2"><div><label>Cidade</label><input name="cidade" value="${esc(E.cidade)}" placeholder="Ex.: Criciúma"></div><div><label>WhatsApp da locadora</label><input name="whats" value="${esc(E.whats)}" placeholder="48 99999-9999"></div></div>
+  <label>Chave PIX (para o cliente pagar)</label><input name="pix" value="${esc(E.pix)}" placeholder="CNPJ, e-mail, chave aleatória ou celular +5548...">
+  <div class="g2"><div><label>Telefone do guincho 24h</label><input name="guincho" value="${esc(E.guincho)}"></div><div><label>Telefone do seguro</label><input name="seguro" value="${esc(E.seguro)}"></div></div>
+  <label>Nº da apólice (opcional)</label><input name="apolice" value="${esc(E.apolice)}"></div>
+  <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarConfig()">Salvar</button></div>`)}
+function salvarConfig(){const o=form("fe");if(o.pix&&!o.pix.includes("@")&&!/[a-f]/i.test(o.pix))o.pix=o.pix.replace(/[^\d+]/g,"");S.empresa=o;salvar();fechar();render();toast("Salvo")}
+
+// ---------- Início ----------
+carregarLocal();render();
+// ---------- Login ----------
+const CONTAS={locadora:"ce8fe4536bcc2b365f66b7a2019f1ffdea618ce274be6dec4e9d078a6a5e18d5",cliente:"c0874d0222cfae7033efee6a19cd2848035c97ca4b2107bcf102890f6942ee72"};
+let tipoLg="locadora";
+function tipoLogin(t){tipoLg=t;$("#tLoc").classList.toggle("on",t==="locadora");$("#tCli").classList.toggle("on",t==="cliente");$("#lgErro").textContent="";$("#lgUser").focus()}
+async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function entrar(t){
+  isDono=t==="locadora";
+  document.querySelector(".perfil").style.display=isDono?"":"none";
+  if(isDono){perfil="dono";tela="inicio";$("#pDono").classList.add("on");$("#pMot").classList.remove("on")}
+  else{perfil="mot";tela="motorista";$("#pMot").classList.add("on");$("#pDono").classList.remove("on")}
+  $("#login").classList.add("off");render();scrollTo(0,0);
+}
+function sair(){try{sessionStorage.removeItem("lgSessao")}catch(e){}isDono=false;$("#lgSenha").value="";$("#login").classList.remove("off")}
+$("#fLogin").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const u=$("#lgUser").value.trim().toLowerCase(),s=$("#lgSenha").value;
+  if(!u||!s){$("#lgErro").textContent="Preencha usuário e senha";return}
+  let h="";try{h=await hash(tipoLg+"|"+u+"|"+s)}catch(err){$("#lgErro").textContent="Este navegador não permite o login";return}
+  if(h!==CONTAS[tipoLg]){$("#lgErro").textContent="Usuário ou senha incorretos";return}
+  logUser=u;try{sessionStorage.setItem("lgSessao",tipoLg);sessionStorage.setItem("lgUser",u)}catch(err){}
+  entrar(tipoLg);
+});
+(()=>{let s=null;try{s=sessionStorage.getItem("lgSessao");logUser=sessionStorage.getItem("lgUser")||""}catch(e){}if(s==="locadora"||s==="cliente")entrar(s)})();
+(async()=>{try{
+  if(!window.claude||!claude.use)return;
+  db=await claude.use("db");if(!db)return;
+  const r=await db.doc("frota/dados").get();
+  const d=r&&typeof r.data==="function"?r.data():r;
+  if(d&&d.json){S=Object.assign(S,JSON.parse(d.json));}
+  else if(d&&d.estado){S=Object.assign(S,d.estado);salvar();}
+  else if(S.veiculos.length){salvar();}
+  nuvem="Salvo na nuvem";render();
+}catch(e){db=null;nuvem="Salvando só neste aparelho";render()}})();
+</script>
+</body>
+</html>
