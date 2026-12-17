@@ -131,7 +131,7 @@ const PLANO_PADRAO=[
 const uid=()=>Math.random().toString(36).slice(2,10);
 const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
-let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[]};
+let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
 const FOTOS_VIST=["Frente","Traseira","Lateral esquerda","Lateral direita","Painel (km)","Interior"];
@@ -180,6 +180,7 @@ function avisos(){
   S.multas.forEach(m=>{const st=statusData(m.venc,m.pago);if(st==="vencido"||st==="proximo")a.push({st,v:vei(m.vid),tipo:"Multa",txt:m.desc||"Multa",det:(st==="vencido"?"venceu ":"vence ")+fmtD(m.venc)+" · "+fmtR(m.valor)})});
   (S.pagamentos||[]).filter(p=>p.status==="enviado").forEach(p=>a.push({st:"proximo",v:vei(p.vid),tipo:"Pagamento",txt:"Comprovante para conferir",det:fmtR(p.valor)+" · enviado "+fmtD(p.data)}));
   S.veiculos.filter(v=>v.aluguel&&v.proxVenc&&dias(v.proxVenc)<0&&!pagPendente(v.id)).forEach(v=>a.push({st:"vencido",v,tipo:"Aluguel",txt:"Aluguel em atraso",det:fmtR(v.aluguel)+" · venceu "+fmtD(v.proxVenc)}));
+  parcelasAbertas().filter(x=>dias(x.p.venc)<=0).forEach(x=>a.push({st:dias(x.p.venc)<0?"vencido":"proximo",v:vei(x.s.vid),tipo:"Parcela do locatário",txt:(x.s.locatario||"Locatário")+" · "+x.p.n+"/"+x.s.parcelas.length+" "+x.s.servico,det:fmtR(x.p.valor)+(dias(x.p.venc)<0?" · venceu ":" · vence hoje ")+fmtD(x.p.venc)}));
   const pend=S.veiculos.filter(v=>vistAtrasada(v.id));
   if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria semanal",txt:pend.length+(pend.length>1?" veículos sem vistoria":" veículo sem vistoria")+" nos últimos 7 dias",det:pend.map(v=>v.placa).join(", ")});
   S.ocorr.filter(o=>!o.resolvido).forEach(o=>a.push({st:o.urgente?"vencido":"proximo",v:vei(o.vid),tipo:o.urgente?"Urgente":"Solicitação do cliente",txt:o.desc,det:"por "+(o.mot||"motorista")+" em "+fmtD(o.data)}));
@@ -234,7 +235,7 @@ function voltar(t){return `<div class="row" style="margin-bottom:8px"><button cl
 function manutPendentes(){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st==="vencido"||s.st==="proximo")l.push({v,p,s})}));return l.sort((a,b)=>(a.s.st==="vencido"?0:1)-(b.s.st==="vencido"?0:1))}
 function stAluguel(v){if(!v.aluguel)return null;if(pagPendente(v.id))return{st:"proximo",t:"Comprovante enviado"};if(!v.proxVenc)return{st:"ok",t:"Sem vencimento"};const d=dias(v.proxVenc);return d<0?{st:"vencido",t:"Atrasado desde "+fmtD(v.proxVenc)}:d<=3?{st:"proximo",t:d===0?"Vence hoje":"Vence "+fmtD(v.proxVenc)}:{st:"ok",t:"Em dia · vence "+fmtD(v.proxVenc)}}
 function mesAtual(){return hoje().slice(0,7)}
-function resumoFin(){const m=mesAtual();const rec=(S.pagamentos||[]).filter(p=>p.status==="confirmado"&&(p.conferido||p.data||"").startsWith(m)).reduce((s,p)=>s+(+p.valor||0),0);const gas=S.gastos.filter(g=>(g.data||"").startsWith(m)).reduce((s,g)=>s+(+g.valor||0),0);return{rec,gas,res:rec-gas}}
+function resumoFin(){const m=mesAtual();const rec=(S.pagamentos||[]).filter(p=>p.status==="confirmado"&&(p.conferido||p.data||"").startsWith(m)).reduce((s,p)=>s+(+p.valor||0),0);const rp=(S.servicos||[]).reduce((s,x)=>s+(x.parcelas||[]).filter(p=>p.pago&&(p.pagoEm||"").startsWith(m)).reduce((a,p)=>a+(+p.valor||0),0),0);const gas=S.gastos.filter(g=>(g.data||"").startsWith(m)).reduce((s,g)=>s+(+g.valor||0),0);return{rec:rec+rp,gas,res:rec+rp-gas}}
 function inicio(){
   const a=avisos(),venc=a.filter(x=>x.st==="vencido").length;
   const mp=manutPendentes(),solic=S.ocorr.filter(o=>!o.resolvido).length;
@@ -242,7 +243,7 @@ function inicio(){
   const mult=S.multas.filter(m=>!m.pago).length;
   const vist=S.veiculos.filter(v=>vistAtrasada(v.id)).length;
   const cli=S.veiculos.filter(v=>v.motNome||v.clienteUser).length;
-  const cob=S.veiculos.filter(v=>{const s=stAluguel(v);return s&&s.st!=="ok"}).length;
+  const cob=S.veiculos.filter(v=>{const s=stAluguel(v);return s&&s.st!=="ok"}).length+parcelasAbertas().filter(x=>dias(x.p.venc)<=3).length;
   const fin=resumoFin();
   const b=(tela,ic,tit,badge,cls)=>`<button class="cli-btn" onclick="ir('${tela}')"><i>${ic}</i><b>${tit}</b>${badge?`<span class="pill ${cls||"p-warn"}">${badge}</span>`:""}</button>`;
   return `<div class="card cli-top"><div class="mut">${esc(S.empresa.nome||"Minha locadora")}</div><div class="big" style="font-size:20px;margin-top:2px">${S.veiculos.length} veículo${S.veiculos.length===1?"":"s"} na frota</div>
@@ -255,7 +256,7 @@ function inicio(){
    ${b("vistoriasTela","📸","Vistorias",vist?vist+" pendente"+(vist>1?"s":""):"")}
    ${b("veiculos","🚐","Veículos",S.veiculos.length+"","p-ok")}
    ${b("clientes","👤","Clientes",cli?cli+"":"","p-ok")}
-   ${b("cobrancas","💲","Cobranças",cob?cob+" para ver":"",S.veiculos.some(v=>stAluguel(v)?.st==="vencido")?"p-bad":"p-warn")}
+   ${b("cobrancas","💲","Cobranças",cob?cob+" para ver":"",S.veiculos.some(v=>stAluguel(v)?.st==="vencido")||parcelasAbertas().some(x=>dias(x.p.venc)<0)?"p-bad":"p-warn")}
    <button class="cli-btn cli-rast" onclick="ir('rastreador')"><i>📡</i><b>Rastreador / Bloqueio</b>${S.veiculos.filter(v=>v.bloqueado).length?`<span class="pill p-bad">${S.veiculos.filter(v=>v.bloqueado).length} bloqueado${S.veiculos.filter(v=>v.bloqueado).length>1?"s":""}</span>`:""}</button>
   </div>
   <div style="margin-top:14px;text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sec sm" onclick="config()">⚙️ Dados da empresa</button><button class="btn sec sm" onclick="ir('bugsTela')">🐞 Bugs reportados${(S.bugs||[]).filter(b=>!b.resolvido).length?" ("+(S.bugs||[]).filter(b=>!b.resolvido).length+")":""}</button></div>`;
@@ -269,10 +270,10 @@ function manutencao(){
   const todas=proximasManut(1e6),venc=todas.filter(x=>x.s.st==="vencido"),prox=todas.filter(x=>x.s.st!=="vencido").slice(0,3);
   const so=S.ocorr.filter(o=>!o.resolvido),nh=(S.manut||[]).length;
   const bt=(k,ic,t,n,cls)=>`<button class="mn-bt ${abaManut===k?"on":""}" onclick="abaManut='${k}';render()"><i>${ic}</i><b>${t}</b>${n!=null?`<span class="pill ${cls}">${n}</span>`:""}</button>`;
-  let h=voltar("Manutenção")+`<div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
+  let h=voltar("Manutenção")+`<button class="btn" style="width:100%;margin-bottom:10px" onclick="novoServico()">+ Lançar manutenção</button><div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
   if(abaManut==="proximas")h+=`<h2>Próximas manutenções</h2>`+(prox.length?prox.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção com data ou km registrada ainda.</div>`);
   if(abaManut==="vencidas")h+=`<h2>Manutenções vencidas</h2>`+(venc.length?venc.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção vencida ✅</div>`);
-  if(abaManut==="historico")h+=bloco("manut");
+  if(abaManut==="historico")h+=listaServicos(null)+bloco("manut");
   h+=`<h2 style="margin-top:18px">Ver por veículo</h2><select onchange="if(this.value)verVeiculo(this.value);this.value=''"><option value="">Selecione o veículo…</option>${optsVei()}</select>`+
   (so.length?`<div class="card" style="margin-top:14px;cursor:pointer;border-color:var(--warn)" onclick="ir('pedidos')"><div class="row"><b>🔔 ${so.length} pedido${so.length>1?"s":""} dos clientes</b><span class="mut">ver ›</span></div></div>`:"");
   return h;
@@ -307,7 +308,7 @@ function removerCliente(id){const v=vei(id);Object.assign(v,{motNome:"",motWhats
 function msgCobranca(v){const E=S.empresa||{};const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",v.aluguel,v.placa):"";return "Olá "+((v.motNome||"").split(" ")[0]||"")+"! Lembrete do aluguel do "+v.modelo+" ("+v.placa+"): "+fmtR(v.aluguel)+(v.proxVenc?", vencimento "+fmtD(v.proxVenc):"")+"."+(pix?"\n\nPIX copia e cola:\n"+pix:"")+"\n\nDepois de pagar, envie o comprovante pelo LocaGest em Efetuar pagamento."}
 function cobrancas(){
   const l=S.veiculos.filter(v=>v.aluguel).map(v=>({v,s:stAluguel(v)})).sort((a,b)=>({vencido:0,proximo:1,ok:2}[a.s.st])-({vencido:0,proximo:1,ok:2}[b.s.st]));
-  return voltar("Cobranças")+`<h2>Aluguéis</h2>`+(l.length?l.map(({v,s})=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.placa)} · ${fmtR(v.aluguel)}</div><div class="mut">${esc(v.motNome||"sem cliente")} · ${esc((v.cobranca||"").toLowerCase())}</div></div><span class="pill ${nivel(s.st)}">${esc(s.t)}</span></div>
+  return voltar("Cobranças")+blocoParcelas()+`<h2>Aluguéis</h2>`+(l.length?l.map(({v,s})=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.placa)} · ${fmtR(v.aluguel)}</div><div class="mut">${esc(v.motNome||"sem cliente")} · ${esc((v.cobranca||"").toLowerCase())}</div></div><span class="pill ${nivel(s.st)}">${esc(s.t)}</span></div>
    <div class="acts" style="margin-top:8px">${v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,msgCobranca(v))}">Cobrar no WhatsApp</a>`:`<span class="mut">Sem WhatsApp do cliente</span>`}</div></div>`).join(""):`<div class="card vazio">Nenhum veículo com aluguel cadastrado. Cadastre em Clientes.</div>`)+bloco("pagamentos");
 }
 
@@ -389,6 +390,7 @@ function verVeiculo(id){
    <p class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")} · ${v.renavam?"Renavam "+esc(v.renavam):`<span style="color:var(--warn)">sem Renavam</span>`} · ${ultimaVist(id)?"vistoria "+fmtD(ultimaVist(id).data):"sem vistoria"}</p>
    <div class="card"><div class="row"><div><div class="big" style="font-size:15px">📄 Contrato</div><div class="mut">${v.contrato?esc(v.contrato.nome||"Anexado"):"Nenhum contrato anexado"}</div></div>${v.contrato?`<a class="btn sec sm" style="text-decoration:none" href="${esc(v.contrato.url)}" target="_blank">Abrir</a>`:""}</div>
     <div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input type="file" id="arqContrato" accept="application/pdf,image/*" style="flex:1"><button class="btn sm" id="btnCt" onclick="anexarContrato('${id}')">${v.contrato?"Trocar":"Anexar"}</button></div></div>
+   <div class="row" style="margin-top:12px"><h2 style="font-size:15px;margin:0">Serviços e parte do locatário</h2><button class="btn sm" onclick="novoServico('${id}')">+ Lançar</button></div>${listaServicos(id,true)}
    ${v.aluguel?`<p class="mut">Aluguel: ${fmtR(v.aluguel)} ${esc((v.cobranca||"").toLowerCase())}${v.proxVenc?" · próximo vencimento "+fmtD(v.proxVenc):""}${v.clienteUser?" · acesso: "+esc(v.clienteUser):""}</p>`:""}
    <h2 style="font-size:15px">Plano de manutenção <button class="info" onclick="alert0()">!</button></h2>
    ${(v.plano||[]).map(p=>{const s=statusPlano(v,p);
@@ -529,11 +531,14 @@ function motorista(){
 }
 function efetuarPagamento(){
   const v=vei(motVid),E=S.empresa||{};
+  const minhas=parcelasAbertas().filter(x=>x.s.vid===v.id);
+  if(!v.aluguel&&minhas.length)return abrir(`<h2>Pagamento</h2>${parcelasCliente(minhas)}<div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
   if(!v.aluguel)return abrir(`<h2>Pagamento</h2><p class="mut">A locadora ainda não cadastrou o valor do aluguel deste veículo.</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`);
   const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",v.aluguel,v.placa):"";
   const pp=pagPendente(v.id);
   abrir(`<h2>Pagamento do aluguel</h2>
    <div class="card" style="text-align:center"><div class="mut">Valor${v.cobranca?" "+esc(v.cobranca).toLowerCase():""}</div><div class="big" style="font-size:28px">${fmtR(v.aluguel)}</div>${v.proxVenc?`<div class="mut">Vencimento: ${fmtD(v.proxVenc)}</div>`:""}</div>
+   ${minhas.length?parcelasCliente(minhas):""}
    ${pp?`<div class="card" style="background:#fff3dc">Você já enviou um comprovante em ${fmtD(pp.data)}. A locadora está conferindo.</div>`:""}
    ${pix?`<h2 style="font-size:15px">Pague com PIX</h2><div id="qr" style="display:flex;justify-content:center;margin:6px 0 10px"></div>
      <label>PIX copia e cola</label><textarea readonly rows="3" id="pixTxt" style="font-size:12px">${esc(pix)}</textarea>
@@ -724,6 +729,70 @@ function config(){const E=S.empresa||{};abrir(`<h2>Dados da empresa</h2><div id=
 function salvarConfig(){const o=form("fe");if(o.pix&&!o.pix.includes("@")&&!/[a-f]/i.test(o.pix))o.pix=o.pix.replace(/[^\d+]/g,"");S.empresa=o;salvar();fechar();render();toast("Salvo")}
 
 
+
+// ---------- Manutenção com parte do locatário (50%) ----------
+const r2=x=>Math.round((+x||0)*100)/100;
+function addDias(d,n){const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return iso(x)}
+function calcParcelas(total,pct,n,primeira){const parte=Math.round((+total||0)*(+pct||0))/100;const base=Math.floor(parte*100/n)/100;return Array.from({length:n},(_,i)=>({n:i+1,venc:addDias(primeira,7*i),valor:i===n-1?r2(parte-base*(n-1)):base,pago:false,pagoEm:""}))}
+function parcelasAbertas(){const l=[];(S.servicos||[]).forEach(s=>(s.parcelas||[]).forEach(p=>{if(!p.pago)l.push({s,p})}));return l.sort((a,b)=>a.p.venc.localeCompare(b.p.venc))}
+function stParcela(p){if(p.pago)return{cls:"p-ok",t:"Pago "+fmtD(p.pagoEm)};const d=dias(p.venc);return d<0?{cls:"p-bad",t:"Atrasada"}:d===0?{cls:"p-warn",t:"Vence hoje"}:d<=3?{cls:"p-warn",t:"Vence "+fmtD(p.venc)}:{cls:"p-ok",t:fmtD(p.venc)}}
+let svcN=1;
+function novoServico(vid){
+  if(semVei())return;const v=vid?vei(vid):S.veiculos[0];svcN=1;
+  abrir(`<h2>Lançar manutenção</h2><div id="fsv">
+   <label>Veículo</label><select name="vid" onchange="const v=vei(this.value);document.querySelector('#fsv [name=locatario]').value=v.motNome||''">${optsVei(v.id)}</select>
+   <div class="g2"><div><label>Data do serviço</label><input name="data" type="date" value="${hoje()}" onchange="prevParc(true)"></div><div><label>Locatário</label><input name="locatario" value="${esc(v.motNome)}"></div></div>
+   <label>Mecânica</label><input name="mecanica" placeholder="Ex.: Tecnofrance">
+   <label>Serviço realizado</label><textarea name="servico" rows="2" placeholder="Ex.: óleo, filtro e pastilhas"></textarea>
+   <div class="g2"><div><label>Valor total (R$)</label><input name="total" type="number" step="0.01" inputmode="decimal" oninput="prevParc()"></div><div><label>Parte do locatário (%)</label><input name="pct" type="number" value="50" oninput="prevParc()"></div></div>
+   <label>Como o locatário vai pagar</label>
+   <div class="mn-bts" style="grid-template-columns:repeat(4,1fr)">${[1,2,3,4].map(n=>`<button type="button" class="mn-bt ${n===1?"on":""}" data-n="${n}" onclick="svcN=${n};document.querySelectorAll('#fsv [data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===${n}));prevParc()"><b>${n===1?"À vista":n+"x"}</b><span class="mut" style="font-size:11px">${n===1?"7 dias":"semanal"}</span></button>`).join("")}</div>
+   <label>1º vencimento</label><input name="primeira" type="date" value="${addDias(hoje(),7)}" oninput="prevParc()">
+   <div id="prevP" style="margin-top:10px"></div>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--tx)"><input type="checkbox" name="gasto" checked style="width:auto"> Lançar o valor total nos gastos do carro</label></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarServico()">Salvar</button></div>`);
+  prevParc();
+}
+function prevParc(mudouData){
+  const f=document.querySelector("#fsv");if(!f)return;const g=n=>f.querySelector(`[name=${n}]`);
+  if(mudouData&&g("data").value)g("primeira").value=addDias(g("data").value,7);
+  const total=+g("total").value,pct=+g("pct").value;const el=$("#prevP");
+  if(!total){el.innerHTML=`<p class="mut">Digite o valor total para ver as parcelas.</p>`;return}
+  const ps=calcParcelas(total,pct,svcN,g("primeira").value||addDias(hoje(),7));const parte=ps.reduce((s,p)=>s+p.valor,0);
+  el.innerHTML=`<div class="card" style="background:#f7f9fc;margin:0"><div class="row"><b>Parte do locatário</b><b>${fmtR(parte)}</b></div>${ps.map(p=>`<div class="row mut" style="margin-top:4px"><span>${svcN===1?"À vista":p.n+"ª parcela"} · ${fmtD(p.venc)}</span><span>${fmtR(p.valor)}</span></div>`).join("")}</div>`;
+}
+function salvarServico(){
+  const o=form("fsv");const total=r2(o.total);
+  if(!o.servico)return toast("Descreva o serviço");if(!total)return toast("Informe o valor total");
+  const pct=+o.pct||0;const s={id:uid(),vid:o.vid,data:o.data||hoje(),locatario:o.locatario,mecanica:o.mecanica,servico:o.servico,total,pct,parcelas:pct>0?calcParcelas(total,pct,svcN,o.primeira||addDias(hoje(),7)):[]};
+  S.servicos=S.servicos||[];S.servicos.push(s);
+  if(o.gasto)S.gastos.push({id:uid(),vid:o.vid,data:s.data,cat:"Manutenção",desc:s.servico+(s.mecanica?" - "+s.mecanica:""),valor:total,servicoId:s.id});
+  salvar();fechar();render();toast(s.parcelas.length?"Manutenção salva · "+s.parcelas.length+" cobrança"+(s.parcelas.length>1?"s":"")+" criada"+(s.parcelas.length>1?"s":""):"Manutenção salva");
+}
+function listaServicos(vid,compacto){
+  const l=(S.servicos||[]).filter(s=>!vid||s.vid===vid).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+  if(!l.length)return compacto?`<p class="mut">Nenhum serviço lançado.</p>`:"";
+  return (compacto?"":`<h2>Serviços lançados</h2>`)+l.map(s=>{const pagas=s.parcelas.filter(p=>p.pago).length,atr=s.parcelas.some(p=>!p.pago&&dias(p.venc)<0);const cor=!s.parcelas.length?"":pagas===s.parcelas.length?"border-left:5px solid var(--ok)":atr?"border-left:5px solid var(--bad)":"border-left:5px solid var(--warn)";
+   return `<div class="card" style="${cor};cursor:pointer" onclick="verServico('${s.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc(s.servico)}</div><div class="mut">${vid?"":esc(vei(s.vid)?.placa||"-")+" · "}${fmtD(s.data)}${s.mecanica?" · "+esc(s.mecanica):""}${s.locatario?" · "+esc(s.locatario):""}</div></div><div style="text-align:right"><b>${fmtR(s.total)}</b>${s.parcelas.length?`<div class="mut" style="font-size:12px">locatário ${pagas}/${s.parcelas.length} pago</div>`:""}</div></div></div>`}).join("");
+}
+function verServico(id){
+  const s=S.servicos.find(x=>x.id===id),v=vei(s.vid),parte=s.parcelas.reduce((a,p)=>a+p.valor,0);
+  abrir(`<h2>${esc(s.servico)}</h2><p class="mut">${esc(v?.placa||"-")} · ${fmtD(s.data)}${s.mecanica?" · "+esc(s.mecanica):""}</p>
+   <div class="card"><div class="row"><span>Valor total</span><b>${fmtR(s.total)}</b></div><div class="row" style="margin-top:4px"><span>Locatário (${s.pct}%)${s.locatario?" · "+esc(s.locatario):""}</span><b>${fmtR(parte)}</b></div></div>
+   ${s.parcelas.map(p=>{const st=stParcela(p);return `<div class="card"><div class="row"><div><b>${s.parcelas.length===1?"À vista":p.n+"ª parcela"} · ${fmtR(p.valor)}</b><div class="mut">Vencimento ${fmtD(p.venc)}</div></div><span class="pill ${st.cls}">${st.t}</span></div>${isDono?`<div class="acts" style="margin-top:6px">${p.pago?`<button class="btn del" onclick="pagarParcela('${s.id}',${p.n},false)">Desfazer</button>`:`${v&&v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,msgParcela(s,p))}">Cobrar</a>`:""}<button class="btn sm" onclick="pagarParcela('${s.id}',${p.n},true)">Marcar pago</button>`}</div>`:""}</div>`}).join("")}
+   <div class="acts">${isDono?`<button class="btn del" onclick="excluirServico('${s.id}')">Excluir</button>`:""}<button class="btn" onclick="fechar()">Fechar</button></div>`);
+}
+function pagarParcela(id,n,pago){const s=S.servicos.find(x=>x.id===id),p=s.parcelas.find(x=>x.n===n);p.pago=pago;p.pagoEm=pago?hoje():"";salvar();render();if($("#modal").classList.contains("on"))verServico(id);toast(pago?"Parcela paga ✅":"Pagamento desfeito")}
+function excluirServico(id){abrir(`<h2>Excluir este serviço?</h2><p class="mut">As cobranças dele também somem. O gasto lançado junto também é removido.</p><div class="acts"><button class="btn sec" onclick="verServico('${id}')">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="S.servicos=S.servicos.filter(x=>x.id!=='${id}');S.gastos=S.gastos.filter(g=>g.servicoId!=='${id}');salvar();fechar();render()">Excluir</button></div>`)}
+function msgParcela(s,p){const v=vei(s.vid),E=S.empresa||{};const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",p.valor,(v?.placa||"")+"P"+p.n):"";
+  return "Olá "+((s.locatario||"").split(" ")[0]||"")+"! Lembrete da sua parte da manutenção do "+(v?v.modelo+" ("+v.placa+")":"veículo")+": "+s.servico+".\n"+(s.parcelas.length>1?"Parcela "+p.n+"/"+s.parcelas.length+": ":"Valor: ")+fmtR(p.valor)+" · vencimento "+fmtD(p.venc)+"."+(pix?"\n\nPIX copia e cola:\n"+pix:"")}
+function blocoParcelas(){
+  const l=parcelasAbertas();
+  return `<h2>Manutenções · parte do locatário</h2>`+(l.length?l.map(({s,p})=>{const v=vei(s.vid),st=stParcela(p);return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v?.placa||"-")} · ${fmtR(p.valor)}</div><div class="mut">${esc(s.locatario||"")} · ${s.parcelas.length>1?p.n+"/"+s.parcelas.length+" · ":""}${esc(s.servico)}</div></div><span class="pill ${st.cls}">${st.t}</span></div>
+   <div class="acts" style="margin-top:8px">${v&&v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,msgParcela(s,p))}">Cobrar no WhatsApp</a>`:""}<button class="btn sm" onclick="pagarParcela('${s.id}',${p.n},true)">Marcar pago</button></div></div>`}).join(""):`<div class="card vazio">Nenhuma parcela em aberto. Lance em Manutenção › + Lançar manutenção.</div>`);
+}
+function parcelasCliente(l){const E=S.empresa||{};return `<h2 style="font-size:15px">Sua parte das manutenções</h2>`+l.map(({s,p})=>{const st=stParcela(p);const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",p.valor,(vei(s.vid)?.placa||"")+"P"+p.n):"";return `<div class="card"><div class="row"><div><b>${fmtR(p.valor)}</b><div class="mut">${esc(s.servico)}${s.parcelas.length>1?" · "+p.n+"/"+s.parcelas.length:""}</div></div><span class="pill ${st.cls}">${st.t}</span></div>${pix?`<button class="btn sec sm" style="margin-top:8px" onclick="copiarTexto(${JSON.stringify(pix).replace(/"/g,"&quot;")})">Copiar PIX desta parcela</button>`:""}</div>`}).join("")}
+async function copiarTexto(t){try{await navigator.clipboard.writeText(t);toast("Código PIX copiado")}catch(e){toast("Não consegui copiar")}}
 // ---------- Reportar bug (mesmo modelo da Sofia) ----------
 const NOMES_TELA={inicio:"Início",painel:"Avisos",veiculos:"Veículos",manutencao:"Manutenção",documentos:"IPVA e licenciamento",multasTela:"Multas",financeiro:"Financeiro",vistoriasTela:"Vistorias",clientes:"Clientes",cobrancas:"Cobranças",rastreador:"Rastreador / Bloqueio",pedidos:"Pedidos dos clientes",motorista:"Área do cliente",bugsTela:"Bugs reportados",controle:"Controle",gastos:"Gastos"};
 let bug={};
