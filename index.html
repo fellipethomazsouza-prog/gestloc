@@ -92,7 +92,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 <body>
 <header>
   <h1>LocaGest <span>frota</span></h1>
-  <div style="display:flex;align-items:center"><div class="perfil"><button id="pDono" class="on">Locadora</button><button id="pMot">Cliente</button></div><button class="sair" onclick="sair()">Sair</button></div>
+  <div style="display:flex;align-items:center"><div class="perfil"><button id="pDono" class="on">Locadora</button><button id="pMot">Cliente</button></div><button class="sair" title="Reportar bug" aria-label="Reportar bug" onclick="abrirBug()">🐞</button><button class="sair" onclick="sair()">Sair</button></div>
 </header>
 <div id="login"><div class="lg-box">
   <div class="lg-logo"><svg width="46" height="46" viewBox="0 0 48 48" fill="none"><rect width="48" height="48" rx="13" fill="#fff" fill-opacity=".16"/><path d="M11 29l3-9a3 3 0 012.8-2h14.4a3 3 0 012.8 2l3 9" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><rect x="8.5" y="27" width="31" height="8" rx="3" stroke="#fff" stroke-width="2.6"/><circle cx="15.5" cy="37" r="2.8" fill="#fff"/><circle cx="32.5" cy="37" r="2.8" fill="#fff"/><path d="M19 23h10" stroke="#7fc3ff" stroke-width="2.6" stroke-linecap="round"/></svg><h1>Loca<span>Gest</span></h1></div>
@@ -131,7 +131,7 @@ const PLANO_PADRAO=[
 const uid=()=>Math.random().toString(36).slice(2,10);
 const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
-let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[]};
+let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
 const FOTOS_VIST=["Frente","Traseira","Lateral esquerda","Lateral direita","Painel (km)","Interior"];
@@ -211,7 +211,7 @@ function ir(t){tela=t;render();scrollTo(0,0)}
 $("#pDono").onclick=()=>{if(!isDono)return;perfil="dono";$("#pDono").classList.add("on");$("#pMot").classList.remove("on");ir("inicio")};
 $("#pMot").onclick=()=>{perfil="mot";$("#pMot").classList.add("on");$("#pDono").classList.remove("on");ir("motorista")};
 
-function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
+function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos,bugsTela}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
 
 // ---------- Telas ----------
 function painel(){
@@ -258,7 +258,7 @@ function inicio(){
    ${b("cobrancas","💲","Cobranças",cob?cob+" para ver":"",S.veiculos.some(v=>stAluguel(v)?.st==="vencido")?"p-bad":"p-warn")}
    <button class="cli-btn cli-rast" onclick="ir('rastreador')"><i>📡</i><b>Rastreador / Bloqueio</b>${S.veiculos.filter(v=>v.bloqueado).length?`<span class="pill p-bad">${S.veiculos.filter(v=>v.bloqueado).length} bloqueado${S.veiculos.filter(v=>v.bloqueado).length>1?"s":""}</span>`:""}</button>
   </div>
-  <div style="margin-top:14px;text-align:center"><button class="btn sec sm" onclick="config()">⚙️ Dados da empresa</button></div>`;
+  <div style="margin-top:14px;text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sec sm" onclick="config()">⚙️ Dados da empresa</button><button class="btn sec sm" onclick="ir('bugsTela')">🐞 Bugs reportados${(S.bugs||[]).filter(b=>!b.resolvido).length?" ("+(S.bugs||[]).filter(b=>!b.resolvido).length+")":""}</button></div>`;
 }
 function proximasManut(n){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st!=="semdado")l.push({v,p,s})}));
   const o={vencido:0,proximo:1,ok:2},k=x=>x.s.faltaKm!=null?x.s.faltaKm:(x.s.faltaD!=null?x.s.faltaD*50:1e9);
@@ -723,6 +723,79 @@ function config(){const E=S.empresa||{};abrir(`<h2>Dados da empresa</h2><div id=
   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarConfig()">Salvar</button></div>`)}
 function salvarConfig(){const o=form("fe");if(o.pix&&!o.pix.includes("@")&&!/[a-f]/i.test(o.pix))o.pix=o.pix.replace(/[^\d+]/g,"");S.empresa=o;salvar();fechar();render();toast("Salvo")}
 
+
+// ---------- Reportar bug (mesmo modelo da Sofia) ----------
+const NOMES_TELA={inicio:"Início",painel:"Avisos",veiculos:"Veículos",manutencao:"Manutenção",documentos:"IPVA e licenciamento",multasTela:"Multas",financeiro:"Financeiro",vistoriasTela:"Vistorias",clientes:"Clientes",cobrancas:"Cobranças",rastreador:"Rastreador / Bloqueio",pedidos:"Pedidos dos clientes",motorista:"Área do cliente",bugsTela:"Bugs reportados",controle:"Controle",gastos:"Gastos"};
+let bug={};
+function carregarLib(src,teste){return new Promise((ok,erro)=>{if(teste())return ok();const s=document.createElement("script");s.src=src;s.onload=()=>ok();s.onerror=erro;document.head.appendChild(s)})}
+async function tirarPrint(){
+  try{
+    await carregarLib("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",()=>!!window.html2canvas);
+    const alvo=$("#login").classList.contains("off")?document.body:$("#login");
+    const c=await Promise.race([html2canvas(alvo,{scale:Math.min(1,900/innerWidth),backgroundColor:"#f4f6f8",useCORS:true,logging:false,height:innerHeight,y:scrollY,ignoreElements:el=>el.id==="modal"||el.id==="toast"}),new Promise((_,r)=>setTimeout(()=>r("tempo"),8000))]);
+    return c.toDataURL("image/jpeg",.6);
+  }catch(e){return ""}
+}
+function abrirBug(){
+  pararAudioBug(true);
+  bug={tela:tela,nomeTela:NOMES_TELA[tela]||tela,perfil:isDono?"Locadora":"Cliente",usuario:logUser||"",quando:new Date().toISOString(),print:"",usarPrint:true,tirando:true,audio:"",segs:0};
+  const p=tirarPrint();
+  abrir(`<div class="row"><h2 style="margin:0">Reportar bug</h2><button class="btn sec sm" onclick="fecharBug()">✕</button></div>
+   <p class="mut" style="margin:4px 0 10px">Tela: ${esc(bug.nomeTela)}</p>
+   <div id="bugPrev"><p class="card mut" style="margin:0">Tirando o print da tela… pode ir escrevendo.</p></div>
+   <input type="file" id="bugFoto" accept="image/*" style="display:none" onchange="anexarFotoBug(this.files[0]);this.value=''">
+   <button class="btn sec" style="width:100%;margin-top:8px;border:1px dashed #9aa7b5" onclick="$('#bugFoto').click()">📎 Anexar foto do aparelho</button>
+   <label>O que aconteceu?</label><textarea id="bugTxt" rows="4" maxlength="2000" placeholder="Ex.: cliquei em Salvar e nada aconteceu"></textarea>
+   <div id="bugAud" style="margin-top:10px"></div>
+   <p id="bugErro" style="color:var(--bad);font-size:13px;min-height:16px;margin:8px 0 0"></p>
+   <button class="btn" id="bugEnviar" style="width:100%;margin-top:6px" onclick="enviarBug()">Aguardando o print…</button>`);
+  desenharAudioBug();setTimeout(()=>{const x=$("#bugTxt");if(x)x.focus()},50);
+  p.then(img=>{if(!bug.tirando)return;bug.tirando=false;bug.print=img;desenharPrintBug()});
+}
+function desenharPrintBug(){
+  const el=$("#bugPrev"),b=$("#bugEnviar");if(!el)return;if(b)b.textContent="Enviar";
+  el.innerHTML=bug.print&&bug.usarPrint?`<img src="${bug.print}" alt="Print da tela" style="width:100%;max-height:220px;object-fit:contain;border:1px solid var(--ln);border-radius:10px;background:#fff"><div class="row"><span class="mut" style="font-size:12px">Só a locadora vê este print.</span><button class="btn del" style="font-size:12px" onclick="bug.usarPrint=false;desenharPrintBug()">Não enviar o print</button></div>`
+   :`<p class="card mut" style="margin:0">${bug.print?"O print não será enviado.":"Não foi possível tirar o print desta tela. O relato pode ser enviado assim mesmo."}</p>`;
+}
+async function anexarFotoBug(f){if(!f)return;if(!f.type.startsWith("image/")){$("#bugErro").textContent="Use uma foto (JPG ou PNG).";return}
+  const c=await imgCanvas(f,1100);if(!c){$("#bugErro").textContent="Não consegui ler a foto.";return}
+  bug.tirando=false;bug.print=c.toDataURL("image/jpeg",.65);bug.usarPrint=true;$("#bugErro").textContent="";desenharPrintBug()}
+let bugRec=null,bugStream=null,bugChunks=[],bugTimer=null;
+function desenharAudioBug(){const el=$("#bugAud");if(!el)return;const relogio=Math.floor(bug.segs/60)+":"+String(bug.segs%60).padStart(2,"0");
+  el.innerHTML=bugRec&&bugRec.state==="recording"?`<button class="btn" style="width:100%;background:var(--bad)" onclick="pararAudioBug()">⏹ Parar gravação (${relogio})</button>`
+   :bug.audio?`<div style="display:flex;gap:8px;align-items:center"><audio controls src="${bug.audio}" style="flex:1;min-width:0;height:40px"></audio><button class="btn sec sm" onclick="bug.audio='';desenharAudioBug()">🗑️</button></div>`
+   :`<button class="btn sec" style="width:100%" onclick="gravarAudioBug()">🎙️ Gravar áudio</button>`}
+async function gravarAudioBug(){
+  $("#bugErro").textContent="";
+  try{
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw Error("Este navegador não permite gravar áudio.");
+    const mime=["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4"].find(m=>MediaRecorder.isTypeSupported(m));if(!mime)throw Error("Este navegador não permite gravar áudio.");
+    bugStream=await navigator.mediaDevices.getUserMedia({audio:true});bugChunks=[];
+    bugRec=new MediaRecorder(bugStream,{mimeType:mime,audioBitsPerSecond:32000});
+    bugRec.ondataavailable=e=>{if(e.data.size)bugChunks.push(e.data)};
+    bugRec.onstop=()=>{bugStream.getTracks().forEach(t=>t.stop());clearInterval(bugTimer);const fr=new FileReader();fr.onload=()=>{bug.audio=fr.result;desenharAudioBug()};fr.readAsDataURL(new Blob(bugChunks,{type:mime.split(";")[0]}))};
+    bug.segs=0;bugRec.start(1000);desenharAudioBug();
+    bugTimer=setInterval(()=>{bug.segs++;if(bug.segs>=60)pararAudioBug();else desenharAudioBug()},1000);
+  }catch(e){$("#bugErro").textContent=e&&e.name==="NotAllowedError"?"Permita o microfone no navegador para gravar.":(e&&e.message)||"Não foi possível gravar."}
+}
+function pararAudioBug(descartar){clearInterval(bugTimer);if(bugRec&&bugRec.state==="recording"){if(descartar)bugRec.onstop=()=>bugStream&&bugStream.getTracks().forEach(t=>t.stop());bugRec.stop()}}
+function fecharBug(){pararAudioBug(true);bug.tirando=false;fechar()}
+function enviarBug(){
+  if(bug.tirando)return;if(bugRec&&bugRec.state==="recording")return($("#bugErro").textContent="Pare a gravação antes de enviar.");
+  const txt=($("#bugTxt").value||"").trim();if(!txt&&!bug.audio)return($("#bugErro").textContent="Escreva o que aconteceu ou grave um áudio.");
+  S.bugs=S.bugs||[];S.bugs.push({id:uid(),quando:bug.quando,tela:bug.tela,nomeTela:bug.nomeTela,perfil:bug.perfil,usuario:bug.usuario,texto:txt,print:bug.usarPrint?bug.print:"",audio:bug.audio,navegador:navigator.userAgent.slice(0,160),resolvido:false});
+  salvar();$("#sheet").innerHTML=`<p style="text-align:center;font-weight:600;padding:30px 10px">Recebido. Obrigado por avisar! ✅</p>`;setTimeout(()=>{fechar();render()},1600);
+}
+function quandoTxt(iso){const d=new Date(iso);return fmtD(iso.slice(0,10))+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+function bugsTela(){
+  const l=[...(S.bugs||[])].sort((a,b)=>(a.resolvido?1:0)-(b.resolvido?1:0)||(b.quando||"").localeCompare(a.quando||""));
+  return voltar("Bugs reportados")+(l.length?l.map(b=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(b.nomeTela)}</div><div class="mut">${quandoTxt(b.quando)} · ${esc(b.perfil)}${b.usuario?" ("+esc(b.usuario)+")":""}</div></div><span class="pill ${b.resolvido?"p-ok":"p-warn"}">${b.resolvido?"Resolvido":"Aberto"}</span></div>
+   ${b.texto?`<p style="margin:8px 0 0;white-space:pre-wrap">${esc(b.texto)}</p>`:""}
+   ${b.print?`<img src="${b.print}" onclick="verPrintBug('${b.id}')" style="margin-top:8px;max-width:100%;max-height:160px;border:1px solid var(--ln);border-radius:8px;cursor:zoom-in">`:""}
+   ${b.audio?`<audio controls src="${b.audio}" style="width:100%;margin-top:8px;height:40px"></audio>`:""}
+   ${isDono?`<div class="acts" style="margin-top:8px"><button class="btn del" onclick="S.bugs=S.bugs.filter(x=>x.id!=='${b.id}');salvar();render()">Excluir</button>${b.resolvido?"":`<button class="btn sm" onclick="S.bugs.find(x=>x.id==='${b.id}').resolvido=true;salvar();render()">Resolvido</button>`}</div>`:""}</div>`).join(""):`<div class="card vazio">Nenhum bug reportado. 🐞 Use o botão no topo para relatar um problema.</div>`);
+}
+function verPrintBug(id){const b=S.bugs.find(x=>x.id===id);abrir(`<img src="${b.print}" style="width:100%;border-radius:10px"><div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`)}
 // ---------- Início ----------
 carregarLocal();render();
 // ---------- Login ----------
