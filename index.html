@@ -103,10 +103,11 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
       <button class="lg-tipo" id="tCli" onclick="tipoLogin('cliente')"><i>🚗</i><b>Cliente</b><small>Meu veículo</small></button>
     </div>
     <form id="fLogin" autocomplete="on">
-      <label>Usuário</label><input id="lgUser" autocomplete="username" autocapitalize="none">
-      <label>Senha</label><input id="lgSenha" type="password" autocomplete="current-password">
-      <button class="btn" type="submit">Entrar</button>
+      <label>E-mail</label><input id="lgUser" type="email" autocomplete="username" autocapitalize="none" inputmode="email">
+      <label>Senha</label><input id="lgSenha" type="password" autocomplete="current-password" minlength="6">
+      <button class="btn" type="submit" id="lgBtn">Entrar</button>
       <div class="lg-erro" id="lgErro"></div>
+      <p style="text-align:center;margin:10px 0 0;font-size:13px"><a href="#" id="lgModo" style="color:var(--pri)" onclick="trocarModo();return false">Primeiro acesso? Criar minha senha</a></p>
     </form>
   </div>
   <div class="lg-rod">Manutenção, documentos, multas e vistorias em um só lugar</div>
@@ -116,6 +117,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script>
 // ---------- Dados ----------
 const PLANO_PADRAO=[
@@ -138,8 +140,10 @@ const FOTOS_VIST=["Frente","Traseira","Lateral esquerda","Lateral direita","Pain
 let perfil="dono", tela="inicio", sub="manut", db=null, salvando=null;
 
 function carregarLocal(){try{const t=localStorage.getItem("locagest");if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}}
+let sbLogado=false,sbSalvando=null,sbPendente=false;
 async function salvar(){
   try{localStorage.setItem("locagest",JSON.stringify(S))}catch(e){}
+  if(sbLogado&&SB){sbPendente=true;clearTimeout(sbSalvando);sbSalvando=setTimeout(gravarNuvem,600);return}
   if(!db)return;
   clearTimeout(salvando);
   salvando=setTimeout(async()=>{try{await db.doc("frota/dados").set({json:JSON.stringify(S),em:Date.now()})}catch(e){setStatus("Não salvou na nuvem")}},400);
@@ -298,12 +302,12 @@ function novoCliente(id){
   abrir(`<h2>${id?"Editar":"Novo"} cliente</h2><div id="fcl">
    <label>Veículo</label><select name="vid" ${id?"disabled":""}>${optsVei(id||"")}</select>
    <div class="g2"><div><label>Nome</label><input name="motNome" value="${esc(v.motNome)}"></div><div><label>WhatsApp</label><input name="motWhats" value="${esc(v.motWhats)}" placeholder="48 99999-9999"></div></div>
-   <label>Usuário de acesso</label><input name="clienteUser" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: joao">
+   <label>E-mail de acesso do cliente</label><input name="clienteUser" type="email" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: cliente@gmail.com">
    <div class="g2"><div><label>Valor do aluguel (R$)</label><input name="aluguel" type="number" step="0.01" value="${esc(v.aluguel)}"></div><div><label>Cobrança</label><select name="cobranca">${["Semanal","Quinzenal","Mensal"].map(c=>`<option ${v.cobranca===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
    <label>Próximo vencimento</label><input name="proxVenc" type="date" value="${esc(v.proxVenc)}"></div>
    <div class="acts">${id?`<button class="btn del" onclick="removerCliente('${id}')">Desvincular</button>`:""}<button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCliente('${id||""}')">Salvar</button></div>`);
 }
-function salvarCliente(id){const o=form("fcl"),v=vei(id||o.vid);if(!o.motNome)return toast("Informe o nome");Object.assign(v,{motNome:o.motNome,motWhats:o.motWhats,clienteUser:(o.clienteUser||"").toLowerCase(),aluguel:+o.aluguel||0,cobranca:o.cobranca,proxVenc:o.proxVenc});salvar();fechar();render();toast("Cliente salvo")}
+function salvarCliente(id){const o=form("fcl"),v=vei(id||o.vid);if(!o.motNome)return toast("Informe o nome");Object.assign(v,{motNome:o.motNome,motWhats:o.motWhats,clienteUser:(o.clienteUser||"").toLowerCase(),aluguel:+o.aluguel||0,cobranca:o.cobranca,proxVenc:o.proxVenc});liberarAcesso(v.clienteUser,v.motNome);salvar();fechar();render();toast("Cliente salvo")}
 function removerCliente(id){const v=vei(id);Object.assign(v,{motNome:"",motWhats:"",clienteUser:"",aluguel:0,proxVenc:""});salvar();fechar();render();toast("Cliente desvinculado do veículo")}
 function msgCobranca(v){const E=S.empresa||{};const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",v.aluguel,v.placa):"";return "Olá "+((v.motNome||"").split(" ")[0]||"")+"! Lembrete do aluguel do "+v.modelo+" ("+v.placa+"): "+fmtR(v.aluguel)+(v.proxVenc?", vencimento "+fmtD(v.proxVenc):"")+"."+(pix?"\n\nPIX copia e cola:\n"+pix:"")+"\n\nDepois de pagar, envie o comprovante pelo LocaGest em Efetuar pagamento."}
 function cobrancas(){
@@ -368,7 +372,7 @@ function novoVeiculo(id){
    <div class="g2"><div><label>Modelo</label><input name="modelo" value="${esc(v.modelo)}" placeholder="Peugeot Expert 1.6 HDi"></div><div><label>Ano</label><input name="ano" value="${esc(v.ano)}"></div></div>
    <label>Km atual</label><input name="km" type="number" value="${esc(v.km)}">
    <div class="g2"><div><label>Cliente / motorista</label><input name="motNome" value="${esc(v.motNome)}"></div><div><label>WhatsApp do cliente</label><input name="motWhats" value="${esc(v.motWhats)}" placeholder="48 99999-9999"></div></div>
-   <label>Usuário de acesso do cliente</label><input name="clienteUser" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: felipe">
+   <label>E-mail de acesso do cliente</label><input name="clienteUser" type="email" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: cliente@gmail.com">
    <div class="g2"><div><label>Valor do aluguel (R$)</label><input name="aluguel" type="number" step="0.01" value="${esc(v.aluguel)}"></div><div><label>Cobrança</label><select name="cobranca">${["Semanal","Quinzenal","Mensal"].map(c=>`<option ${v.cobranca===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
    <label>Próximo vencimento</label><input name="proxVenc" type="date" value="${esc(v.proxVenc)}">
   </div><div class="acts">${id?`<button class="btn del" onclick="excluirVeiculo('${id}')">Excluir</button>`:""}<button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarVeiculo('${id||""}')">Salvar</button></div>`);
@@ -379,7 +383,7 @@ function salvarVeiculo(id){
   if(o.renavam&&o.renavam.length<9)return toast("Renavam incompleto");
   if(o.renavam)o.renavam=o.renavam.padStart(11,"0");
   if(id)Object.assign(vei(id),o);else S.veiculos.push(Object.assign({id:uid(),plano:PLANO_PADRAO.map(p=>({...p,id:uid(),ultKm:"",ultData:""}))},o));
-  salvar();fechar();render();toast("Veículo salvo");
+  liberarAcesso(o.clienteUser,o.motNome);salvar();fechar();render();toast("Veículo salvo");
 }
 function excluirVeiculo(id){abrir(`<h2>Excluir veículo?</h2><p class="mut">O histórico dele também será apagado.</p><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="confExcluir('${id}')">Excluir</button></div>`)}
 function confExcluir(id){S.veiculos=S.veiculos.filter(v=>v.id!==id);["manut","gastos","docs","multas","ocorr","vistorias"].forEach(k=>S[k]=S[k].filter(x=>x.vid!==id));salvar();fechar();ir("veiculos")}
@@ -867,11 +871,13 @@ function bugsTela(){
 function verPrintBug(id){const b=S.bugs.find(x=>x.id===id);abrir(`<img src="${b.print}" style="width:100%;border-radius:10px"><div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`)}
 // ---------- Início ----------
 carregarLocal();render();
-// ---------- Login ----------
-const CONTAS={locadora:"ce8fe4536bcc2b365f66b7a2019f1ffdea618ce274be6dec4e9d078a6a5e18d5",cliente:"c0874d0222cfae7033efee6a19cd2848035c97ca4b2107bcf102890f6942ee72"};
-let tipoLg="locadora";
+// ---------- Login (Supabase) ----------
+const SB_URL="https://wbnzwnxxinfkicumcwlm.supabase.co",SB_KEY="sb_publishable_hvG7OKmTIB6Ch7YHt6dmAQ_wAlp12Jt";
+const SB=window.supabase?window.supabase.createClient(SB_URL,SB_KEY):null;
+let tipoLg="locadora",modoCriar=false;
 function tipoLogin(t){tipoLg=t;$("#tLoc").classList.toggle("on",t==="locadora");$("#tCli").classList.toggle("on",t==="cliente");$("#lgErro").textContent="";$("#lgUser").focus()}
-async function hash(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function trocarModo(){modoCriar=!modoCriar;$("#lgBtn").textContent=modoCriar?"Criar minha senha":"Entrar";$("#lgModo").textContent=modoCriar?"Já tenho senha. Entrar":"Primeiro acesso? Criar minha senha";$("#lgErro").textContent="";$("#lgSenha").autocomplete=modoCriar?"new-password":"current-password"}
+function msgLogin(t,ok){const e=$("#lgErro");e.style.color=ok?"var(--ok)":"var(--bad)";e.textContent=t}
 function entrar(t){
   isDono=t==="locadora";
   document.querySelector(".perfil").style.display=isDono?"":"none";
@@ -879,17 +885,52 @@ function entrar(t){
   else{perfil="mot";tela="motorista";$("#pMot").classList.add("on");$("#pDono").classList.remove("on")}
   $("#login").classList.add("off");render();scrollTo(0,0);
 }
-function sair(){try{sessionStorage.removeItem("lgSessao")}catch(e){}isDono=false;$("#lgSenha").value="";$("#login").classList.remove("off")}
+async function sair(){try{if(SB)await SB.auth.signOut()}catch(e){}sbLogado=false;isDono=false;logUser="";$("#lgSenha").value="";$("#login").classList.remove("off")}
+async function lerNuvem(){const r=await SB.from("estado").select("dados").eq("id","principal").maybeSingle();if(r.error)throw r.error;return (r.data&&r.data.dados)||{}}
+async function gravarNuvem(){
+  if(!sbLogado)return;
+  try{const r=await SB.from("estado").update({dados:S,atualizado:new Date().toISOString()}).eq("id","principal").select("id");
+    if(r.error||!r.data||!r.data.length)throw r.error||Error("sem permissão");
+    sbPendente=false;nuvem="Salvo na nuvem ✓";setStatus(nuvem)}
+  catch(e){nuvem="⚠️ Não salvou na nuvem. Tente de novo.";setStatus(nuvem)}
+}
+async function aposLogin(email){
+  logUser=(email||"").toLowerCase();
+  const pf=await SB.from("perfis").select("papel").eq("email",logUser).maybeSingle();
+  if(pf.error||!pf.data){await SB.auth.signOut();msgLogin("Seu e-mail ainda não foi liberado. Peça acesso à locadora.");return}
+  const nuvemDados=await lerNuvem();
+  const local=S;
+  if(nuvemDados&&nuvemDados.veiculos&&nuvemDados.veiculos.length){S=Object.assign({empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]},nuvemDados)}
+  sbLogado=true;nuvem="Salvo na nuvem ✓";
+  if(!(nuvemDados.veiculos||[]).length&&pf.data.papel==="locadora"&&(local.veiculos||[]).length){S=local;await gravarNuvem();toast("Dados deste aparelho enviados para a nuvem")}
+  try{localStorage.setItem("locagest",JSON.stringify(S))}catch(e){}
+  if(pf.data.papel!==tipoLg)toast(pf.data.papel==="locadora"?"Entrando como Locadora":"Entrando como Cliente");
+  entrar(pf.data.papel);
+}
 $("#fLogin").addEventListener("submit",async e=>{
   e.preventDefault();
+  if(!SB)return msgLogin("Sem conexão com o servidor. Verifique a internet e recarregue.");
   const u=$("#lgUser").value.trim().toLowerCase(),s=$("#lgSenha").value;
-  if(!u||!s){$("#lgErro").textContent="Preencha usuário e senha";return}
-  let h="";try{h=await hash(tipoLg+"|"+u+"|"+s)}catch(err){$("#lgErro").textContent="Este navegador não permite o login";return}
-  if(h!==CONTAS[tipoLg]){$("#lgErro").textContent="Usuário ou senha incorretos";return}
-  logUser=u;try{sessionStorage.setItem("lgSessao",tipoLg);sessionStorage.setItem("lgUser",u)}catch(err){}
-  entrar(tipoLg);
+  if(!u||!s)return msgLogin("Preencha e-mail e senha");
+  if(s.length<6)return msgLogin("A senha precisa ter pelo menos 6 caracteres");
+  const b=$("#lgBtn");b.disabled=true;msgLogin("Aguarde…",true);
+  try{
+    if(modoCriar){
+      const r=await SB.auth.signUp({email:u,password:s,options:{emailRedirectTo:location.origin+location.pathname}});
+      if(r.error)throw r.error;
+      if(r.data.session)await aposLogin(u);
+      else{msgLogin("Pronto! Enviamos um link para "+u+". Abra o e-mail, confirme e depois entre aqui.",true);trocarModo();$("#lgErro").style.color="var(--ok)";$("#lgErro").textContent="Enviamos um link para "+u+". Confirme no e-mail e depois entre."}
+    }else{
+      const r=await SB.auth.signInWithPassword({email:u,password:s});
+      if(r.error)throw r.error;
+      await aposLogin(r.data.user.email);
+    }
+  }catch(err){const m=String(err&&err.message||err);msgLogin(/Invalid login/i.test(m)?"E-mail ou senha incorretos":/not confirmed/i.test(m)?"Confirme seu e-mail pelo link que enviamos antes de entrar":/already registered/i.test(m)?"Este e-mail já tem senha. Use Entrar.":/rate limit/i.test(m)?"Muitas tentativas. Espere alguns minutos.":"Não foi possível: "+m)}
+  finally{b.disabled=false}
 });
-(()=>{let s=null;try{s=sessionStorage.getItem("lgSessao");logUser=sessionStorage.getItem("lgUser")||""}catch(e){}if(s==="locadora"||s==="cliente")entrar(s)})();
+(async()=>{if(!SB)return;try{const r=await SB.auth.getSession();if(r.data&&r.data.session)await aposLogin(r.data.session.user.email)}catch(e){}})();
+document.addEventListener("visibilitychange",async()=>{if(document.visibilityState!=="visible"||!sbLogado||sbPendente||$("#modal").classList.contains("on"))return;try{const d=await lerNuvem();if(d&&d.veiculos){S=Object.assign(S,d);render()}}catch(e){}});
+function liberarAcesso(email,nome){if(!SB||!sbLogado||!isDono||!email||!email.includes("@"))return;SB.from("perfis").upsert({email:email.toLowerCase(),papel:"cliente",usuario:nome||""},{onConflict:"email",ignoreDuplicates:true}).then(r=>{if(r.error)toast("Não consegui liberar o acesso de "+email)})}
 (async()=>{try{
   if(!window.claude||!claude.use)return;
   db=await claude.use("db");if(!db)return;
