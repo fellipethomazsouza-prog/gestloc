@@ -96,7 +96,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 </head>
 <body>
 <header>
-  <h1>LocaGest <span>frota</span></h1>
+  <h1 onclick="irInicio()" style="cursor:pointer" title="Página inicial">LocaGest <span>frota</span></h1>
   <div style="display:flex;align-items:center"><div class="perfil"><button id="pDono" class="on">Locadora</button><button id="pMot">Cliente</button></div><button class="sair" title="Reportar bug" aria-label="Reportar bug" onclick="abrirBug()">🐞</button><button class="sair" onclick="sair()">Sair</button></div>
 </header>
 <div id="login"><div class="lg-box">
@@ -218,6 +218,7 @@ function nav(){
   $("#nav").innerHTML=itens.map(([k,i,t])=>`<button class="${tela===k||(k==="inicio"&&!["painel","motorista"].includes(tela))?"on":""}" onclick="ir('${k}')"><i>${i}</i>${t}</button>`).join("");
 }
 function ir(t){tela=t;render();scrollTo(0,0)}
+function irInicio(){if($("#modal").classList.contains("on"))fechar();ir(perfil==="dono"?"inicio":"motorista")}
 $("#pDono").onclick=()=>{if(!isDono)return;perfil="dono";$("#pDono").classList.add("on");$("#pMot").classList.remove("on");ir("inicio")};
 $("#pMot").onclick=()=>{perfil="mot";$("#pMot").classList.add("on");$("#pDono").classList.remove("on");ir("motorista")};
 
@@ -228,7 +229,7 @@ function painel(){
   if(!S.veiculos.length)return `<div class="card vazio"><p class="big">Bem-vindo ao LocaGest</p><p>Comece cadastrando o primeiro veículo da frota.</p><button class="btn" onclick="ir('veiculos');novoVeiculo()">Cadastrar veículo</button></div>`;
   const a=avisos(),venc=a.filter(x=>x.st==="vencido").length,prox=a.length-venc;
   const mes=hoje().slice(0,7),gm=S.gastos.filter(g=>(g.data||"").startsWith(mes)).reduce((s,g)=>s+(+g.valor||0),0);
-  return `<div class="resumo">
+  return voltar("Avisos")+`<div class="resumo">
    <div class="card"><b style="color:var(--bad)">${venc}</b><span class="mut">Vencidos</span></div>
    <div class="card"><b style="color:var(--warn)">${prox}</b><span class="mut">Atenção</span></div>
    <div class="card"><b style="font-size:17px;line-height:29px">${fmtR(gm)}</b><span class="mut">Gastos no mês</span></div></div>
@@ -477,7 +478,7 @@ function salvarItem(vid){const o=form("fp");if(!o.nome)return toast("Informe o n
 function controle(){
   const t={manut:"Manutenções",vistorias:"Vistorias",pagamentos:"Pagamentos",ocorr:"Solicitações",docs:"Documentos",multas:"Multas"};
   let h=`<div class="tabs">${Object.entries(t).map(([k,n])=>`<button class="${sub===k?"on":""}" onclick="sub='${k}';render()">${n}</button>`).join("")}</div>`;
-  return h+bloco(sub);
+  return voltar("Controle")+h+bloco(sub);
 }
 function bloco(sub){
   let h="";
@@ -538,7 +539,7 @@ function gastos(){
   const doMes=S.gastos.filter(g=>(g.data||"").startsWith(mes));
   const porV={};doMes.forEach(g=>porV[g.vid]=(porV[g.vid]||0)+(+g.valor||0));
   const l=[...S.gastos].sort((a,b)=>(b.data||"").localeCompare(a.data||""));
-  return `<h2>Gastos <button class="btn sm" onclick="novoGasto()">+ Gasto</button></h2>
+  return (tela==="gastos"?voltar("Gastos"):"")+`<h2>Gastos <button class="btn sm" onclick="novoGasto()">+ Gasto</button></h2>
   <div class="card"><div class="mut">Total no mês</div><div class="big" style="font-size:22px">${fmtR(doMes.reduce((s,g)=>s+(+g.valor||0),0))}</div>
   ${Object.entries(porV).map(([vid,t])=>`<div class="row mut" style="margin-top:4px"><span>${esc(vei(vid)?.placa||"-")}</span><span>${fmtR(t)}</span></div>`).join("")}</div>
   ${l.length?l.map(g=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(g.desc||g.cat)}</div><div class="mut">${esc(vei(g.vid)?.placa||"-")} · ${esc(g.cat)} · ${fmtD(g.data)}</div></div><div style="text-align:right"><b>${fmtR(g.valor)}</b><br><button class="btn del" onclick="apagar('gastos','${g.id}')">Excluir</button></div></div></div>`).join(""):`<div class="card vazio">Nenhum gasto lançado.</div>`}`;
