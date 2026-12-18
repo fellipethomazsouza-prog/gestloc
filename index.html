@@ -66,6 +66,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 .mn-bt{background:#fff;border:2px solid var(--ln);border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;color:var(--tx)}
 .mn-bt i{font-style:normal;font-size:24px}.mn-bt b{font-size:14px}
 .mn-bt.on{border-color:var(--pri);background:#eef5fd;box-shadow:0 0 0 3px rgba(15,95,168,.12)}
+.faltando{border:2px solid var(--bad)!important;background:#fff5f5!important}
 .chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto;padding:8px;border:1px solid var(--ln);border-radius:10px;background:#fafcfe}
 .chip{border:1px solid #cfd9e4;background:#fff;color:var(--tx);border-radius:16px;padding:6px 11px;font-size:13px;cursor:pointer;font-family:inherit}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
@@ -793,6 +794,51 @@ function verManutVeiculo(id){
    ${hist.length?hist.map(m=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--ln)"><div><div style="font-weight:600;font-size:14px">${esc(m.item)}</div><div class="mut">${fmtD(m.data)} · ${fmtK(m.km)}${m.oficina?" · "+esc(m.oficina):""}</div></div>${+m.valor?`<b>${fmtR(m.valor)}</b>`:""}</div>`).join(""):`<p class="mut">Nenhuma troca registrada.</p>`}
    <div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`);
 }
+
+// ---------- Ler nota fiscal com IA ----------
+function arqBase64(f){return new Promise((ok,erro)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(",")[1]);fr.onerror=erro;fr.readAsDataURL(f)})}
+function marcarFalta(nome,falta){const el=document.querySelector(`#fsv [name=${nome}]`);if(el){el.classList.toggle("faltando",!!falta);if(falta)el.addEventListener("input",()=>el.classList.remove("faltando"),{once:true})}}
+async function lerNota(f){
+  if(!f)return;const msg=$("#notaMsg"),btn=$("#btnNota");
+  if(!SB||!sbLogado){msg.style.color="var(--bad)";msg.textContent="Entre com seu e-mail para usar a leitura de notas.";return}
+  let tipo=f.type,arquivo="";
+  try{
+    btn.disabled=true;btn.textContent="⏳ Lendo a nota…";msg.style.color="";msg.textContent="A IA está lendo o documento. Leva alguns segundos.";
+    if(f.type==="application/pdf"||/\.pdf$/i.test(f.name)){if(f.size>5e6)throw Error("PDF maior que 5 MB");tipo="application/pdf";arquivo=await arqBase64(f)}
+    else{const c=await imgCanvas(f,1800);if(!c)throw Error("Não consegui abrir a imagem. Use JPG, PNG ou PDF.");tipo="image/jpeg";arquivo=c.toDataURL("image/jpeg",.85).split(",")[1]}
+    const r=await SB.functions.invoke("ler-nota",{body:{arquivo,tipo}});
+    let d=r.data;if(r.error){let m=r.error.message;try{const c=await r.error.context.json();m=c.erro||m}catch(e){}throw Error(m)}
+    if(!d||!d.dados)throw Error((d&&d.erro)||"Não consegui ler a nota");
+    preencherNota(d.dados);
+  }catch(e){msg.style.color="var(--bad)";msg.textContent="⚠️ "+(e.message||e)}
+  finally{btn.disabled=false;btn.textContent="📷 Ler outra nota"}
+}
+function preencherNota(n){
+  const f=document.querySelector("#fsv");if(!f)return;const g=k=>f.querySelector(`[name=${k}]`);
+  const placa=String(n.placa||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const v=placa?S.veiculos.find(x=>x.placa.replace(/[^A-Z0-9]/g,"")===placa):null;
+  if(v){g("vid").value=v.id;g("locatario").value=v.motNome||"";if(!n.km)g("kmServ").value=v.km||""}
+  if(n.data&&/^\d{4}-\d\d-\d\d$/.test(n.data)){g("data").value=n.data;prevParc(true)}
+  if(n.prestador)g("mecanica").value=String(n.prestador).slice(0,80);
+  if(n.km)g("kmServ").value=Math.round(n.km);
+  const itens=Array.isArray(n.itens)?n.itens:[];
+  let txt=n.servico_resumo||itens.map(i=>i.descricao).filter(Boolean).join(", ");
+  if(itens.length)txt+=(txt?"\n":"")+itens.map(i=>"• "+i.descricao+(i.valor!=null?" — "+fmtR(i.valor):"")).join("\n");
+  if(n.numero_nota)txt+="\nNota nº "+n.numero_nota+(n.cnpj?" · CNPJ "+n.cnpj:"");
+  g("servico").value=txt.trim();g("servico").rows=Math.min(8,Math.max(3,txt.trim().split("\n").length+1));
+  // marca os botões da lista que aparecem na nota
+  const tudo=(txt||"").toLowerCase();
+  document.querySelectorAll("#chipsSvc .chip").forEach(c=>{const nome=c.textContent.toLowerCase();const chave=nome.split(" ").filter(w=>w.length>3).slice(0,2);if(chave.length&&chave.every(w=>tudo.includes(w))&&!c.classList.contains("on"))c.classList.add("on")});
+  if(n.valor_total)g("total").value=(+n.valor_total).toFixed(2);
+  prevParc();
+  const faltas={data:!n.data,mecanica:!n.prestador,servico:!txt.trim(),total:!n.valor_total,kmServ:!n.km,vid:!v};
+  Object.entries(faltas).forEach(([k,x])=>marcarFalta(k,x));
+  const nf=Object.values(faltas).filter(Boolean).length,msg=$("#notaMsg");
+  const nomes={data:"data",mecanica:"mecânica",servico:"serviço",total:"valor",kmServ:"km (a nota não traz, confira a km do carro)",vid:"veículo (placa não encontrada)"};
+  msg.style.color=nf?"var(--bad)":"var(--ok)";
+  msg.textContent=nf?"Confira os campos em vermelho: "+Object.keys(faltas).filter(k=>faltas[k]).map(k=>nomes[k]).join(", ")+".":"✅ Nota lida. Confira os dados antes de salvar.";
+  if(n.confianca==="baixa")msg.textContent+=" A leitura ficou com pouca certeza, confira com atenção.";
+}
 // ---------- Configurar manutenção (prazos de troca) ----------
 const PLANO_BASE=[{nome:"Troca de óleo e filtro",km:10000,meses:12},{nome:"Filtro de combustível",km:30000,meses:0},{nome:"Correia dentada (kit)",km:50000,meses:0},{nome:"Correia do alternador",km:50000,meses:0},{nome:"Jogo de velas",km:50000,meses:0},{nome:"Limpeza do cárter e pescador",km:50000,meses:0},{nome:"Filtro de ar",km:20000,meses:24},{nome:"Filtro de cabine",km:15000,meses:12},{nome:"Fluido de freio",km:0,meses:24},{nome:"Pastilhas de freio (revisar)",km:20000,meses:12},{nome:"Rodízio de pneus",km:10000,meses:0}];
 function planoPadrao(){return (S.cfgManut&&S.cfgManut.itens&&S.cfgManut.itens.length)?S.cfgManut.itens:PLANO_BASE}
@@ -834,7 +880,10 @@ function stParcela(p){if(p.pago)return{cls:"p-ok",t:"Pago "+fmtD(p.pagoEm)};cons
 let svcN=1;
 function novoServico(vid){
   if(semVei())return;const v=vid?vei(vid):S.veiculos[0];svcN=1;
-  abrir(`<h2>Lançar manutenção</h2><div id="fsv">
+  abrir(`<h2>Lançar manutenção</h2>
+   <input type="file" id="notaArq" accept="image/*,application/pdf" style="display:none" onchange="lerNota(this.files[0]);this.value=''">
+   <button type="button" class="btn sec" id="btnNota" style="width:100%;border:1px dashed var(--pri)" onclick="$('#notaArq').click()">📷 Ler nota fiscal (foto, PDF ou WhatsApp)</button>
+   <p id="notaMsg" class="mut" style="font-size:13px;margin:6px 0 0"></p><div id="fsv">
    <label>Veículo</label><select name="vid" onchange="const v=vei(this.value);document.querySelector('#fsv [name=locatario]').value=v.motNome||'';document.querySelector('#fsv [name=kmServ]').value=v.km||''">${optsVei(v.id)}</select>
    <div class="g2"><div><label>Data do serviço</label><input name="data" type="date" value="${hoje()}" onchange="prevParc(true)"></div><div><label>Locatário</label><input name="locatario" value="${esc(v.motNome)}"></div></div>
    <div class="g2"><div><label>Mecânica</label><input name="mecanica" placeholder="Ex.: Tecnofrance"></div><div><label>Km do carro</label><input name="kmServ" type="number" inputmode="numeric" value="${v.km||""}"></div></div>
