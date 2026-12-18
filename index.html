@@ -66,6 +66,9 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 .mn-bt{background:#fff;border:2px solid var(--ln);border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;color:var(--tx)}
 .mn-bt i{font-style:normal;font-size:24px}.mn-bt b{font-size:14px}
 .mn-bt.on{border-color:var(--pri);background:#eef5fd;box-shadow:0 0 0 3px rgba(15,95,168,.12)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto;padding:8px;border:1px solid var(--ln);border-radius:10px;background:#fafcfe}
+.chip{border:1px solid #cfd9e4;background:#fff;color:var(--tx);border-radius:16px;padding:6px 11px;font-size:13px;cursor:pointer;font-family:inherit}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .cli-rast{grid-column:1/-1;background:#1d2733;border-color:#1d2733;color:#fff;min-height:84px;flex-direction:row;gap:12px}
 .cli-rast b{font-size:16px}
 .sair{border:0;background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;border-radius:14px;font-size:13px;cursor:pointer;margin-left:8px}
@@ -832,10 +835,12 @@ let svcN=1;
 function novoServico(vid){
   if(semVei())return;const v=vid?vei(vid):S.veiculos[0];svcN=1;
   abrir(`<h2>Lançar manutenção</h2><div id="fsv">
-   <label>Veículo</label><select name="vid" onchange="const v=vei(this.value);document.querySelector('#fsv [name=locatario]').value=v.motNome||''">${optsVei(v.id)}</select>
+   <label>Veículo</label><select name="vid" onchange="const v=vei(this.value);document.querySelector('#fsv [name=locatario]').value=v.motNome||'';document.querySelector('#fsv [name=kmServ]').value=v.km||''">${optsVei(v.id)}</select>
    <div class="g2"><div><label>Data do serviço</label><input name="data" type="date" value="${hoje()}" onchange="prevParc(true)"></div><div><label>Locatário</label><input name="locatario" value="${esc(v.motNome)}"></div></div>
-   <label>Mecânica</label><input name="mecanica" placeholder="Ex.: Tecnofrance">
-   <label>Serviço realizado</label><textarea name="servico" rows="2" placeholder="Ex.: óleo, filtro e pastilhas"></textarea>
+   <div class="g2"><div><label>Mecânica</label><input name="mecanica" placeholder="Ex.: Tecnofrance"></div><div><label>Km do carro</label><input name="kmServ" type="number" inputmode="numeric" value="${v.km||""}"></div></div>
+   <label>Serviço realizado <span class="mut" style="font-size:12px">· toque para escolher</span></label>
+   <div id="chipsSvc" class="chips">${servicosComuns().map((n,i)=>`<button type="button" class="chip" data-i="${i}" onclick="toggleChip(this)">${esc(n)}</button>`).join("")}</div>
+   <textarea name="servico" rows="2" placeholder="Ou escreva aqui o que foi feito" style="margin-top:8px"></textarea>
    <div class="g2"><div><label>Valor total (R$)</label><input name="total" type="number" step="0.01" inputmode="decimal" oninput="prevParc()"></div><div><label>Parte do locatário (%)</label><input name="pct" type="number" value="50" oninput="prevParc()"></div></div>
    <label>Como o locatário vai pagar</label>
    <div class="mn-bts" style="grid-template-columns:repeat(4,1fr)">${[1,2,3,4].map(n=>`<button type="button" class="mn-bt ${n===1?"on":""}" data-n="${n}" onclick="svcN=${n};document.querySelectorAll('#fsv [data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===${n}));prevParc()"><b>${n===1?"À vista":n+"x"}</b><span class="mut" style="font-size:11px">${n===1?"7 dias":"semanal"}</span></button>`).join("")}</div>
@@ -853,13 +858,30 @@ function prevParc(mudouData){
   const ps=calcParcelas(total,pct,svcN,g("primeira").value||addDias(hoje(),7));const parte=ps.reduce((s,p)=>s+p.valor,0);
   el.innerHTML=`<div class="card" style="background:#f7f9fc;margin:0"><div class="row"><b>Parte do locatário</b><b>${fmtR(parte)}</b></div>${ps.map(p=>`<div class="row mut" style="margin-top:4px"><span>${svcN===1?"À vista":p.n+"ª parcela"} · ${fmtD(p.venc)}</span><span>${fmtR(p.valor)}</span></div>`).join("")}</div>`;
 }
+function servicosComuns(){
+  const base=planoPadrao().map(p=>p.nome.replace(/\s*\(.*?\)\s*$/,""));
+  const extras=["Pastilhas de freio","Discos de freio","Amortecedores","Bieleta","Geometria e balanceamento","Bateria","Lâmpada","Embreagem","Pneus","Mão de obra"];
+  const usados={};(S.servicos||[]).forEach(s=>String(s.servico||"").split(/,\s*/).forEach(x=>{x=x.trim();if(x)usados[x]=(usados[x]||0)+1}));
+  const freq=Object.keys(usados).filter(x=>usados[x]>=2&&x.length<=40).sort((a,b)=>usados[b]-usados[a]);
+  const out=[];[...base,...freq,...extras].forEach(n=>{if(n&&!out.some(o=>o.toLowerCase()===n.toLowerCase()))out.push(n)});return out;
+}
+function toggleChip(b){
+  b.classList.toggle("on");const ta=document.querySelector("#fsv [name=servico]");const n=b.textContent;
+  let partes=ta.value.split(/,\s*/).map(x=>x.trim()).filter(Boolean);
+  if(b.classList.contains("on")){if(!partes.some(x=>x.toLowerCase()===n.toLowerCase()))partes.push(n)}else partes=partes.filter(x=>x.toLowerCase()!==n.toLowerCase());
+  ta.value=partes.join(", ");
+}
+function itemPlanoDe(v,nome){const n=nome.toLowerCase();return (v.plano||[]).find(p=>{const q=p.nome.toLowerCase().replace(/\s*\(.*?\)\s*$/,"");return q===n||p.nome.toLowerCase()===n})}
 function salvarServico(){
   const o=form("fsv");const total=r2(o.total);
   if(!o.servico)return toast("Descreva o serviço");if(!total)return toast("Informe o valor total");
+  const vS=vei(o.vid),kmS=+o.kmServ||0,feitos=[];
+  [...document.querySelectorAll("#chipsSvc .chip.on")].forEach(c=>{const it=itemPlanoDe(vS,c.textContent);if(it&&kmS){it.ultKm=kmS;it.ultData=o.data||hoje();S.manut.push({id:uid(),vid:o.vid,item:it.nome,km:kmS,data:o.data||hoje(),valor:0,oficina:o.mecanica||"",obs:"Lançado com o serviço"});feitos.push(it.nome)}});
+  if(kmS>(+vS.km||0))vS.km=kmS;
   const pct=+o.pct||0;const s={id:uid(),vid:o.vid,data:o.data||hoje(),locatario:o.locatario,mecanica:o.mecanica,servico:o.servico,total,pct,parcelas:pct>0?calcParcelas(total,pct,svcN,o.primeira||addDias(hoje(),7)):[]};
   S.servicos=S.servicos||[];S.servicos.push(s);
   if(o.gasto)S.gastos.push({id:uid(),vid:o.vid,data:s.data,cat:"Manutenção",desc:s.servico+(s.mecanica?" - "+s.mecanica:""),valor:total,servicoId:s.id});
-  salvar();fechar();render();toast(s.parcelas.length?"Manutenção salva · "+s.parcelas.length+" cobrança"+(s.parcelas.length>1?"s":"")+" criada"+(s.parcelas.length>1?"s":""):"Manutenção salva");
+  salvar();fechar();render();if(feitos.length)setTimeout(()=>toast("Plano atualizado: "+feitos.length+" troca"+(feitos.length>1?"s":"")+" registrada"+(feitos.length>1?"s":"")),1800);toast(s.parcelas.length?"Manutenção salva · "+s.parcelas.length+" cobrança"+(s.parcelas.length>1?"s":"")+" criada"+(s.parcelas.length>1?"s":""):"Manutenção salva");
 }
 function listaServicos(vid,compacto){
   const l=(S.servicos||[]).filter(s=>!vid||s.vid===vid).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
