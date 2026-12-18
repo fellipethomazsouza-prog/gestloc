@@ -142,7 +142,11 @@ const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+Stri
 let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
-const FOTOS_VIST=["Frente","Traseira","Lateral esquerda","Lateral direita","Painel (km)","Interior"];
+const FOTOS_PADRAO=[{n:"Frente",ob:true},{n:"Traseira",ob:true},{n:"Lateral esquerda",ob:true},{n:"Lateral direita",ob:true},{n:"Interior",ob:false}];
+function cfgVist(){const c=S.cfgVist||{};return{dias:+c.dias>0?+c.dias:7,fotos:Array.isArray(c.fotos)&&c.fotos.length?c.fotos:FOTOS_PADRAO,auto:c.auto!==false}}
+// "Painel (km)" é sempre obrigatória (a IA lê o km nela)
+function fotosVist(){return [...cfgVist().fotos.map(f=>f.n),"Painel (km)"]}
+function fotoObrig(n){return n.startsWith("Painel")||!!(cfgVist().fotos.find(f=>f.n===n)||{}).ob}
 let perfil="dono", tela="inicio", sub="manut", db=null, salvando=null;
 
 function carregarLocal(){try{const t=localStorage.getItem("locagest");if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}}
@@ -192,12 +196,12 @@ function avisos(){
   S.veiculos.filter(v=>v.aluguel&&v.proxVenc&&dias(v.proxVenc)<0&&!pagPendente(v.id)).forEach(v=>a.push({st:"vencido",v,tipo:"Aluguel",txt:"Aluguel em atraso",det:fmtR(v.aluguel)+" · venceu "+fmtD(v.proxVenc)}));
   parcelasAbertas().filter(x=>dias(x.p.venc)<=0).forEach(x=>a.push({st:dias(x.p.venc)<0?"vencido":"proximo",v:vei(x.s.vid),tipo:"Parcela do locatário",txt:(x.s.locatario||"Locatário")+" · "+x.p.n+"/"+x.s.parcelas.length+" "+x.s.servico,det:fmtR(x.p.valor)+(dias(x.p.venc)<0?" · venceu ":" · vence hoje ")+fmtD(x.p.venc)}));
   const pend=S.veiculos.filter(v=>vistAtrasada(v.id));
-  if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria semanal",txt:pend.length+(pend.length>1?" veículos sem vistoria":" veículo sem vistoria")+" nos últimos 7 dias",det:pend.map(v=>v.placa).join(", ")});
+  if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria semanal",txt:pend.length+(pend.length>1?" veículos sem vistoria":" veículo sem vistoria")+" nos últimos "+cfgVist().dias+" dias",det:pend.map(v=>v.placa).join(", ")});
   S.ocorr.filter(o=>!o.resolvido).forEach(o=>a.push({st:o.urgente?"vencido":"proximo",v:vei(o.vid),tipo:o.urgente?"Urgente":"Solicitação do cliente",txt:o.desc,det:"por "+(o.mot||"motorista")+" em "+fmtD(o.data)}));
   return a.sort((x,y)=>(x.st==="vencido"?0:1)-(y.st==="vencido"?0:1));
 }
 function ultimaVist(vid){return (S.vistorias||[]).filter(x=>x.vid===vid).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
-function vistAtrasada(vid){const u=ultimaVist(vid);return !u||dias(u.data)<=-7}
+function vistAtrasada(vid){const u=ultimaVist(vid);return !u||dias(u.data)<=-cfgVist().dias}
 function linkWa(num,msg){const n=String(num||"").replace(/\D/g,"");return "https://wa.me/"+(n.length<=11&&n?"55"+n:n)+"?text="+encodeURIComponent(msg)}
 function msgAviso(a){return "LocaGest - "+a.tipo+"\nVeículo: "+(a.v?a.v.placa+" "+a.v.modelo:"-")+"\n"+a.txt+(a.det?"\n"+a.det:"")}
 
@@ -489,8 +493,13 @@ function bloco(sub){
     h+=`<h2>Histórico de manutenções</h2>`+(l.length?l.map(m=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(m.item)}</div><div class="mut">${esc(vei(m.vid)?.placa||"-")} · ${fmtD(m.data)} · ${fmtK(m.km)}${m.oficina?" · "+esc(m.oficina):""}</div></div>${+m.valor?`<b>${fmtR(m.valor)}</b>`:""}</div></div>`).join(""):`<div class="card vazio">Registre manutenções pelo plano de cada veículo.</div>`);
   }
   if(sub==="vistorias"){
-    const l=[...(S.vistorias||[])].sort((a,b)=>(b.data||"").localeCompare(a.data||""));
-    h+=`<h2>Vistorias <span><button class="info" onclick="info('Vistoria do dono: feita na entrega do carro ao motorista, serve de referência. Vistoria do motorista: semanal, feita pela área dele. Abra uma vistoria do motorista e toque em Comparar com a entrega para a IA apontar o que mudou nas fotos. Itens marcados como Ruim viram um problema relatado.')">!</button> <button class="btn sm" onclick="novaVistoria('dono')">+ Vistoria do dono</button></span></h2>`+(l.length?l.map(x=>`<div class="card" style="cursor:pointer" onclick="verVistoria('${x.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc(vei(x.vid)?.placa||"-")} · ${fmtD(x.data)}</div><div class="mut">${tipoVist(x)} · ${fmtK(x.km)} · ${esc(x.mot||"")}</div></div><div style="text-align:right"><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span>${x.ia?`<br><span class="pill ${pillIA(x.ia.nivel)}" style="display:inline-block;margin-top:4px">${txtIA(x.ia.nivel)}</span>`:""}</div></div>
+    if(vistVid&&!vei(vistVid))vistVid="";
+    const l=[...(S.vistorias||[])].filter(x=>!vistVid||x.vid===vistVid).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+    const pend=S.veiculos.filter(v=>(!vistVid||v.id===vistVid)&&vistAtrasada(v.id)&&v.motWhats);
+    h+=`<div class="row" style="gap:8px;margin-bottom:8px"><select style="flex:1" onchange="vistVid=this.value;render()"><option value="">Todos os veículos</option>${S.veiculos.map(v=>`<option value="${v.id}" ${v.id===vistVid?"selected":""}>${esc(v.placa)} · ${esc(v.modelo)}</option>`).join("")}</select><button class="btn sec sm" onclick="configVist()">⚙️ Configurar</button></div>
+    <p class="mut" style="margin:0 0 8px">Prazo: a cada ${cfgVist().dias} dia${cfgVist().dias>1?"s":""} · ${fotosVist().length} fotos (${fotosVist().filter(fotoObrig).length} obrigatórias)</p>
+    ${pend.length?`<div class="card" style="background:#fff8ec"><b>${pend.length} cliente${pend.length>1?"s":""} com vistoria pendente</b><div class="mut">${pend.map(v=>esc(v.placa)).join(", ")}</div><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${pend.map(v=>`<button class="btn wa sm" onclick="enviarLinkVist('${v.id}')">📲 ${esc(v.placa)}</button>`).join("")}</div></div>`:""}
+    `+`<h2>Vistorias <span><button class="info" onclick="info('Vistoria do dono: feita na entrega do carro ao motorista, serve de referência. Vistoria do motorista: semanal, feita pela área dele. Abra uma vistoria do motorista e toque em Comparar com a entrega para a IA apontar o que mudou nas fotos. Itens marcados como Ruim viram um problema relatado.')">!</button> <button class="btn sm" onclick="novaVistoria('dono')">+ Vistoria do dono</button></span></h2>`+(l.length?l.map(x=>`<div class="card" style="cursor:pointer" onclick="verVistoria('${x.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc(vei(x.vid)?.placa||"-")} · ${fmtD(x.data)}</div><div class="mut">${tipoVist(x)} · ${fmtK(x.km)} · ${esc(x.mot||"")}</div></div><div style="text-align:right"><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span>${x.ia?`<br><span class="pill ${pillIA(x.ia.nivel)}" style="display:inline-block;margin-top:4px">${txtIA(x.ia.nivel)}</span>`:""}</div></div>
      ${(x.fotos||[]).length?`<div style="display:flex;gap:6px;margin-top:8px;overflow-x:auto">${x.fotos.map(f=>`<img src="${esc(f.url)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none">`).join("")}</div>`:""}</div>`).join(""):`<div class="card vazio">Nenhuma vistoria ainda. O motorista faz pela área dele.</div>`);
   }
   if(sub==="pagamentos"){
@@ -786,21 +795,53 @@ async function subirFoto(file){
   const c=await imgCanvas(file,420);return c?{url:c.toDataURL("image/jpeg",.55)}:null;
 }
 let vistTipo="motorista";
-let kmIA=null;
+let kmIA=null,vistVid="",cfgVR=null;
+const LINK_VIST=location.origin+location.pathname+"?vistoria";
+function configVist(){const c=cfgVist();cfgVR={dias:c.dias,auto:c.auto,fotos:c.fotos.map(f=>({...f}))};desenharCfgVist()}
+function desenharCfgVist(){
+  const c=cfgVR;
+  abrir(`<h2>Configurar vistoria</h2>
+   <label>Prazo para o cliente fazer a vistoria</label>
+   <div class="row" style="gap:8px;justify-content:flex-start"><input type="number" min="1" max="60" value="${c.dias}" style="width:90px" onchange="cfgVR.dias=Math.max(1,Math.min(60,+this.value||7))"><span>dias</span></div>
+   <div class="mn-bts" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${[7,10,15,30].map(d=>`<button type="button" class="mn-bt ${c.dias===d?"on":""}" onclick="cfgVR.dias=${d};desenharCfgVist()"><b>${d} dias</b></button>`).join("")}</div>
+   <h2 style="font-size:15px;margin-top:16px">Fotos da vistoria</h2>
+   <p class="mut" style="margin-top:0">Marque as obrigatórias. A foto do painel é sempre obrigatória (a IA lê o km nela).</p>
+   ${c.fotos.map((f,i)=>`<div class="row" style="margin-top:6px;gap:8px"><input value="${esc(f.n)}" style="flex:1" onchange="cfgVR.fotos[${i}].n=this.value.trim()||cfgVR.fotos[${i}].n"><label style="display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap;color:var(--tx)"><input type="checkbox" style="width:auto" ${f.ob?"checked":""} onchange="cfgVR.fotos[${i}].ob=this.checked"> Obrig.</label><button class="btn del" onclick="cfgVR.fotos.splice(${i},1);desenharCfgVist()">✕</button></div>`).join("")}
+   <div class="row" style="margin-top:6px;gap:8px;opacity:.7"><input value="Painel (km)" disabled style="flex:1"><span class="mut">Sempre</span></div>
+   <button class="btn sec sm" style="margin-top:8px" onclick="cfgVR.fotos.push({n:'Nova foto',ob:false});desenharCfgVist()">+ Adicionar foto</button>
+   <label style="display:flex;gap:8px;align-items:center;margin-top:16px;color:var(--tx)"><input type="checkbox" style="width:auto" ${c.auto?"checked":""} onchange="cfgVR.auto=this.checked"> Mandar o link da vistoria para o cliente pelo WhatsApp quando vencer o prazo</label>
+   <p class="mut" style="margin:4px 0 0">O envio automático começa a funcionar quando o WhatsApp do LocaGest estiver conectado. Até lá, use o botão 📲 na lista de vistorias.</p>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCfgVist()">Salvar</button></div>`);
+}
+function salvarCfgVist(){
+  const nomes=cfgVR.fotos.map(f=>f.n.toLowerCase());
+  if(new Set(nomes).size!==nomes.length)return toast("Há duas fotos com o mesmo nome");
+  if(nomes.some(n=>n.startsWith("painel")))return toast("A foto do painel já existe, troque o nome");
+  S.cfgVist={dias:cfgVR.dias,auto:cfgVR.auto,fotos:cfgVR.fotos.filter(f=>f.n)};salvar();fechar();render();toast("Vistoria configurada");
+}
+function msgLinkVist(v){return `Olá${v.motNome?" "+v.motNome.split(" ")[0]:""}! Está na hora da vistoria do ${v.modelo} ${v.placa}. Abra o link, entre com seu e-mail e tire as fotos pelo celular:\n${LINK_VIST}`}
+async function enviarLinkVist(vid){
+  const v=vei(vid);if(!v||!v.motWhats)return toast("Cliente sem WhatsApp cadastrado");
+  if(WZ.st&&WZ.st.status==="WORKING"){
+    try{await whatsApi({acao:"enviar",telefone:v.motWhats,texto:msgLinkVist(v)});v.linkVist=hoje();salvar();toast("Link enviado para "+(v.motNome||v.placa)+" ✅");return}
+    catch(e){toast(e.message)}
+  }
+  window.open(linkWa(v.motWhats,msgLinkVist(v)),"_blank");v.linkVist=hoje();salvar();
+}
 function novaVistoria(tipo){
   kmIA=null;
   vistTipo=tipo==="dono"?"dono":"motorista";
-  if(vistTipo==="dono"){if(semVei())return;if(!motVid||!vei(motVid))motVid=S.veiculos[0].id}
+  if(vistTipo==="dono"){if(semVei())return;if(vistVid&&vei(vistVid))motVid=vistVid;if(!motVid||!vei(motVid))motVid=S.veiculos[0].id}
   const v=vei(motVid);
   abrir(`<h2>${vistTipo==="dono"?"Vistoria do dono":"Vistoria · "+esc(v.placa)}</h2><div id="fvi">
    ${vistTipo==="dono"?`<label>Veículo</label><select onchange="motVid=this.value">${optsVei(motVid)}</select><p class="mut" style="margin:6px 0 0">Use na entrega do carro ao motorista. A IA compara as vistorias do motorista com esta.</p>`:""}
    <label style="margin-top:12px">1º Foto do painel *</label>
-   <input type="file" accept="image/*" capture="environment" data-foto="${FOTOS_VIST.findIndex(f=>f.startsWith("Painel"))}" id="fotoPainel" style="display:none" onchange="lerKmPainel(this)">
+   <input type="file" accept="image/*" capture="environment" data-foto="${fotosVist().findIndex(f=>f.startsWith("Painel"))}" id="fotoPainel" style="display:none" onchange="lerKmPainel(this)">
    <button type="button" class="btn sec" id="btnPainel" style="width:100%;border:1px dashed var(--pri)" onclick="$('#fotoPainel').click()">📷 Fotografar o painel · a IA lê o km</button>
    <p id="kmMsg" class="mut" style="font-size:13px;margin:6px 0 0"></p>
    <div class="g2"><div><label>Km do painel</label><input name="km" id="kmVist" type="number" inputmode="numeric" placeholder="${v.km||""}"></div><div><label>${vistTipo==="dono"?"Entregue para":"Motorista"}</label><input name="mot" value="${esc(v.motNome)}"></div></div>
    <h2 style="font-size:15px;margin-top:16px">Outras fotos</h2>
-   ${FOTOS_VIST.map((f,i)=>f.startsWith("Painel")?"":`<label>${f}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
+   ${fotosVist().map((f,i)=>f.startsWith("Painel")?"":`<label>${esc(f)}${fotoObrig(f)?" *":""}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
    <h2 style="font-size:15px;margin-top:16px">Estado do carro</h2>
    ${ITENS_VIST.map((it,i)=>`<div class="row" style="margin-top:8px"><span>${it}</span><select data-item="${i}" style="width:130px"><option>Bom</option><option>Atenção</option><option>Ruim</option></select></div>`).join("")}
    <label style="margin-top:14px">Estado geral</label><select name="geral"><option>Bom</option><option>Regular</option><option>Ruim</option></select>
@@ -812,12 +853,15 @@ async function salvarVistoria(){
   if(!km)return toast("Digite a km do painel");
   if(km<(+v.km||0))return toast("Km menor que a atual ("+fmtK(v.km)+")");
   const inputs=[...document.querySelectorAll("#fvi [data-foto]")];
-  const painel=inputs.find(i=>FOTOS_VIST[i.dataset.foto].startsWith("Painel"));
+  const FV=fotosVist();
+  const painel=inputs.find(i=>FV[i.dataset.foto].startsWith("Painel"));
   if(!painel.files[0])return toast("Tire a foto do painel");
+  const falta=inputs.filter(i=>!i.files[0]&&fotoObrig(FV[i.dataset.foto])).map(i=>FV[i.dataset.foto]);
+  if(falta.length)return toast("Falta a foto: "+falta.join(", "));
   const itens={};document.querySelectorAll("#fvi [data-item]").forEach(s=>itens[ITENS_VIST[s.dataset.item]]=s.value);
   const btn=$("#btnVist");btn.disabled=true;
   const fotos=[];
-  for(const i of inputs){if(!i.files[0])continue;btn.textContent="Enviando fotos "+(fotos.length+1)+"...";const f=await subirFoto(i.files[0]);if(f)fotos.push({tipo:FOTOS_VIST[i.dataset.foto],...f})}
+  for(const i of inputs){if(!i.files[0])continue;btn.textContent="Enviando fotos "+(fotos.length+1)+"...";const f=await subirFoto(i.files[0]);if(f)fotos.push({tipo:FV[i.dataset.foto],...f})}
   S.vistorias=S.vistorias||[];
   const luzes=kmIA&&kmIA.luzes&&kmIA.luzes.length?kmIA.luzes:[];
   const obs=[o.obs,luzes.length?"Luz acesa no painel: "+luzes.join(", "):""].filter(Boolean).join(" · ");
@@ -872,7 +916,7 @@ async function compararIA(id){
   if(!sample)return toast("IA indisponível aqui");
   let lim={};try{lim=await sample.limits()||{}}catch(e){}
   if(!lim.images)return toast("A IA não está recebendo fotos agora");
-  const pares=FOTOS_VIST.map(t=>[t,(base.fotos||[]).find(f=>f.tipo===t),(x.fotos||[]).find(f=>f.tipo===t)]).filter(p=>p[1]&&p[2]);
+  const pares=[...new Set([...(base.fotos||[]),...(x.fotos||[])].map(f=>f.tipo))].map(t=>[t,(base.fotos||[]).find(f=>f.tipo===t),(x.fotos||[]).find(f=>f.tipo===t)]).filter(p=>p[1]&&p[2]);
   if(!pares.length)return toast("Não há fotos do mesmo ângulo para comparar");
   btn.disabled=true;btn.textContent="IA comparando as fotos...";
   try{
@@ -1173,6 +1217,8 @@ function entrar(t){
   if(isDono){perfil="dono";tela="inicio";$("#pDono").classList.add("on");$("#pMot").classList.remove("on")}
   else{perfil="mot";tela="motorista";$("#pMot").classList.add("on");$("#pDono").classList.remove("on")}
   $("#login").classList.add("off");render();scrollTo(0,0);
+  if(/[?&]vistoria\b/.test(location.search)){history.replaceState(null,"",location.pathname);if(!isDono)setTimeout(()=>novaVistoria(),300)}
+  if(isDono&&SB&&sbLogado)whatsStatus(true);
 }
 async function sair(){try{if(SB)await SB.auth.signOut()}catch(e){}sbLogado=false;isDono=false;logUser="";$("#lgSenha").value="";$("#login").classList.remove("off")}
 async function lerNuvem(){const r=await SB.from("estado").select("dados").eq("id","principal").maybeSingle();if(r.error)throw r.error;return (r.data&&r.data.dados)||{}}
