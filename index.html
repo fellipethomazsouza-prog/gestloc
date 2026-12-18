@@ -269,7 +269,7 @@ function proximasManut(n){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach
   const o={vencido:0,proximo:1,ok:2},k=x=>x.s.faltaKm!=null?x.s.faltaKm:(x.s.faltaD!=null?x.s.faltaD*50:1e9);
   return l.sort((a,b)=>o[a.s.st]-o[b.s.st]||k(a)-k(b)).slice(0,n)}
 let abaManut="proximas";
-function cardManut({v,p,s}){return `<div class="card" style="cursor:pointer" onclick="verVeiculo('${v.id}')"><div class="row"><div><div class="big" style="font-size:16px">${esc(p.nome)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):""}${s.faltaKm!=null&&s.dataProx?" · ":""}${s.dataProx?(s.faltaD<=0?"venceu ":"até ")+fmtD(s.dataProx):""}</div></div><span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Vencida":s.st==="proximo"?"Próxima":"Em dia"}</span></div></div>`}
+function cardManut({v,p,s}){return `<div class="card" style="cursor:pointer" onclick="verManutVeiculo('${v.id}')"><div class="row"><div><div class="big" style="font-size:16px">${esc(p.nome)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):""}${s.faltaKm!=null&&s.dataProx?" · ":""}${s.dataProx?(s.faltaD<=0?"venceu ":"até ")+fmtD(s.dataProx):""}</div></div><span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Vencida":s.st==="proximo"?"Próxima":"Em dia"}</span></div></div>`}
 function manutencao(){
   const todas=proximasManut(1e6),venc=todas.filter(x=>x.s.st==="vencido"),prox=todas.filter(x=>x.s.st!=="vencido").slice(0,3);
   const so=S.ocorr.filter(o=>!o.resolvido),nh=(S.manut||[]).length;
@@ -278,7 +278,7 @@ function manutencao(){
   if(abaManut==="proximas")h+=`<h2>Próximas manutenções</h2>`+(prox.length?prox.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção com data ou km registrada ainda.</div>`);
   if(abaManut==="vencidas")h+=`<h2>Manutenções vencidas</h2>`+(venc.length?venc.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção vencida ✅</div>`);
   if(abaManut==="historico")h+=listaServicos(null)+bloco("manut");
-  h+=`<h2 style="margin-top:18px">Ver por veículo</h2><select onchange="if(this.value)verVeiculo(this.value);this.value=''"><option value="">Selecione o veículo…</option>${optsVei()}</select>`+
+  h+=`<h2 style="margin-top:18px">Ver por veículo</h2><select onchange="if(this.value)verManutVeiculo(this.value);this.value=''"><option value="">Selecione o veículo…</option>${optsVei()}</select>`+
   (so.length?`<div class="card" style="margin-top:14px;cursor:pointer;border-color:var(--warn)" onclick="ir('pedidos')"><div class="row"><b>🔔 ${so.length} pedido${so.length>1?"s":""} dos clientes</b><span class="mut">ver ›</span></div></div>`:"");
   return h;
 }
@@ -361,7 +361,7 @@ function veiculos(){
   return voltar("Veículos")+`<h2>Frota <button class="btn sm" onclick="novoVeiculo()">+ Veículo</button></h2>`+
   (S.veiculos.length?S.veiculos.map(v=>{
     const sts=(v.plano||[]).map(p=>statusPlano(v,p).st);const pior=sts.includes("vencido")?"vencido":sts.includes("proximo")?"proximo":"ok";
-    return `<div class="card" onclick="detVeiAberto=false;verVeiculo('${v.id}')" style="cursor:pointer"><div class="row"><div style="display:flex;gap:10px;align-items:center">${v.foto?`<img src="${v.foto}" style="width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:48px;height:48px;border-radius:10px;background:#eef3f8;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none">🚗</span>`}<div><div class="big">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")}</div></div></div><span class="pill ${nivel(pior)}">${pior==="vencido"?"Vencido":pior==="proximo"?"Atenção":"Em dia"}</span></div></div>`}).join("")
+    return `<div class="card" onclick="detVeiAberto=false;origemVei='veiculo';verVeiculo('${v.id}')" style="cursor:pointer"><div class="row"><div style="display:flex;gap:10px;align-items:center">${v.foto?`<img src="${v.foto}" style="width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:48px;height:48px;border-radius:10px;background:#eef3f8;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none">🚗</span>`}<div><div class="big">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")}</div></div></div><span class="pill ${nivel(pior)}">${pior==="vencido"?"Vencido":pior==="proximo"?"Atenção":"Em dia"}</span></div></div>`}).join("")
   :`<div class="card vazio">Nenhum veículo cadastrado.</div>`);
 }
 
@@ -452,7 +452,7 @@ function registrar(vid,pid){
    <div class="g2"><div><label>Valor (R$)</label><input name="valor" type="number" step="0.01"></div><div><label>Oficina</label><input name="oficina"></div></div>
    <div class="g2"><div><label>Trocar a cada (km)</label><input name="cadaKm" type="number" value="${p.km||""}"></div><div><label>Ou a cada (meses)</label><input name="cadaM" type="number" value="${p.meses||""}"></div></div>
    <label>Observação</label><input name="obs">
-  </div><div class="acts"><button class="btn sec" onclick="verVeiculo('${vid}')">Voltar</button><button class="btn" onclick="salvarReg('${vid}','${pid}')">Salvar</button></div>`);
+  </div><div class="acts"><button class="btn sec" onclick="voltarVei('${vid}')">Voltar</button><button class="btn" onclick="salvarReg('${vid}','${pid}')">Salvar</button></div>`);
 }
 function salvarReg(vid,pid){
   const v=vei(vid),p=v.plano.find(x=>x.id===pid),o=form("fr");
@@ -460,14 +460,14 @@ function salvarReg(vid,pid){
   if(p.ultKm>(+v.km||0))v.km=p.ultKm;
   S.manut.push({id:uid(),vid,item:p.nome,km:p.ultKm,data:o.data,valor:+o.valor||0,oficina:o.oficina,obs:o.obs});
   if(+o.valor)S.gastos.push({id:uid(),vid,data:o.data,cat:"Manutenção",desc:p.nome+(o.oficina?" - "+o.oficina:""),valor:+o.valor});
-  salvar();toast("Manutenção registrada");verVeiculo(vid);render();
+  salvar();toast("Manutenção registrada");voltarVei(vid);render();
 }
 function novoItemPlano(vid){
   abrir(`<h2>Novo item no plano</h2><div id="fp"><label>Nome</label><input name="nome" placeholder="Ex.: Troca de amortecedores">
    <div class="g2"><div><label>A cada (km)</label><input name="km" type="number"></div><div><label>Ou a cada (meses)</label><input name="meses" type="number"></div></div></div>
-   <div class="acts"><button class="btn sec" onclick="verVeiculo('${vid}')">Voltar</button><button class="btn" onclick="salvarItem('${vid}')">Salvar</button></div>`);
+   <div class="acts"><button class="btn sec" onclick="voltarVei('${vid}')">Voltar</button><button class="btn" onclick="salvarItem('${vid}')">Salvar</button></div>`);
 }
-function salvarItem(vid){const o=form("fp");if(!o.nome)return toast("Informe o nome");vei(vid).plano.push({id:uid(),nome:o.nome,km:+o.km||0,meses:+o.meses||0,ultKm:"",ultData:""});salvar();verVeiculo(vid)}
+function salvarItem(vid){const o=form("fp");if(!o.nome)return toast("Informe o nome");vei(vid).plano.push({id:uid(),nome:o.nome,km:+o.km||0,meses:+o.meses||0,ultKm:"",ultData:""});salvar();voltarVei(vid)}
 
 function controle(){
   const t={manut:"Manutenções",vistorias:"Vistorias",pagamentos:"Pagamentos",ocorr:"Solicitações",docs:"Documentos",multas:"Multas"};
@@ -767,6 +767,29 @@ function salvarConfig(){const o=form("fe");if(o.pix&&!o.pix.includes("@")&&!/[a-
 
 
 
+
+// ---------- Ficha de manutenção do carro (aba Manutenção) ----------
+let origemVei="veiculo";
+function voltarVei(id){origemVei==="manut"?verManutVeiculo(id):verVeiculo(id)}
+function verManutVeiculo(id){
+  origemVei="manut";const v=vei(id);
+  const itens=(v.plano||[]).map(p=>({p,s:statusPlano(v,p)}));
+  const ordem={vencido:0,proximo:1,ok:2,semdado:3};
+  itens.sort((a,b)=>ordem[a.s.st]-ordem[b.s.st]||((a.s.faltaKm??1e9)-(b.s.faltaKm??1e9)));
+  const venc=itens.filter(x=>x.s.st==="vencido").length,prox=itens.filter(x=>x.s.st==="proximo").length;
+  const hist=(S.manut||[]).filter(m=>m.vid===id).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
+  abrir(`<div class="row"><div><h2 style="margin:0">🔧 ${esc(v.placa)}</h2><div class="mut">${esc(v.modelo)} · ${fmtK(v.km)}</div></div>${venc?`<span class="pill p-bad">${venc} vencida${venc>1?"s":""}</span>`:prox?`<span class="pill p-warn">${prox} próxima${prox>1?"s":""}</span>`:`<span class="pill p-ok">Em dia</span>`}</div>
+   <button class="btn" style="width:100%;margin:12px 0 4px" onclick="novoServico('${id}')">+ Lançar manutenção neste carro</button>
+   <h2 style="font-size:15px;margin-top:12px">Plano de manutenção <button class="info" onclick="alert0()">!</button></h2>
+   ${itens.map(({p,s})=>{const pct=s.faltaKm!=null&&p.km?Math.max(0,Math.min(100,100-(s.faltaKm/p.km)*100)):s.faltaD!=null&&p.meses?Math.max(0,Math.min(100,100-(s.faltaD/(p.meses*30))*100)):0;const cor=s.st==="vencido"?"var(--bad)":s.st==="proximo"?"var(--warn)":"var(--ok)";
+     return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(p.nome)}</div><div class="mut">${s.st==="semdado"?"Sem troca registrada":`${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):""}${s.faltaKm!=null&&s.dataProx?" · ":""}${s.dataProx?(s.faltaD<=0?"venceu ":"até ")+fmtD(s.dataProx):""}`}${p.ultKm!==""&&p.ultKm!=null?` · última: ${fmtK(p.ultKm)}${p.ultData?" em "+fmtD(p.ultData):""}`:""}</div></div>
+      <button class="btn sec sm" onclick="registrar('${id}','${p.id}')">Feito</button></div>${s.st!=="semdado"?`<div class="bar"><div style="width:${pct}%;background:${cor}"></div></div>`:""}</div>`}).join("")}
+   <button class="btn sec sm" onclick="novoItemPlano('${id}')">+ Item no plano deste carro</button>
+   <h2 style="font-size:15px;margin-top:16px">Serviços e parte do locatário</h2>${listaServicos(id,true)}
+   <h2 style="font-size:15px;margin-top:16px">Histórico de trocas</h2>
+   ${hist.length?hist.map(m=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--ln)"><div><div style="font-weight:600;font-size:14px">${esc(m.item)}</div><div class="mut">${fmtD(m.data)} · ${fmtK(m.km)}${m.oficina?" · "+esc(m.oficina):""}</div></div>${+m.valor?`<b>${fmtR(m.valor)}</b>`:""}</div>`).join(""):`<p class="mut">Nenhuma troca registrada.</p>`}
+   <div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`);
+}
 // ---------- Configurar manutenção (prazos de troca) ----------
 const PLANO_BASE=[{nome:"Troca de óleo e filtro",km:10000,meses:12},{nome:"Filtro de combustível",km:30000,meses:0},{nome:"Correia dentada (kit)",km:50000,meses:0},{nome:"Correia do alternador",km:50000,meses:0},{nome:"Jogo de velas",km:50000,meses:0},{nome:"Limpeza do cárter e pescador",km:50000,meses:0},{nome:"Filtro de ar",km:20000,meses:24},{nome:"Filtro de cabine",km:15000,meses:12},{nome:"Fluido de freio",km:0,meses:24},{nome:"Pastilhas de freio (revisar)",km:20000,meses:12},{nome:"Rodízio de pneus",km:10000,meses:0}];
 function planoPadrao(){return (S.cfgManut&&S.cfgManut.itens&&S.cfgManut.itens.length)?S.cfgManut.itens:PLANO_BASE}
