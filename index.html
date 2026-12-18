@@ -268,7 +268,7 @@ function inicio(){
 function proximasManut(n){const l=[];S.veiculos.forEach(v=>(v.plano||[]).forEach(p=>{const s=statusPlano(v,p);if(s.st!=="semdado")l.push({v,p,s})}));
   const o={vencido:0,proximo:1,ok:2},k=x=>x.s.faltaKm!=null?x.s.faltaKm:(x.s.faltaD!=null?x.s.faltaD*50:1e9);
   return l.sort((a,b)=>o[a.s.st]-o[b.s.st]||k(a)-k(b)).slice(0,n)}
-let abaManut="proximas";
+let abaManut="proximas",histVid="";
 function cardManut({v,p,s}){return `<div class="card" style="cursor:pointer" onclick="verManutVeiculo('${v.id}')"><div class="row"><div><div class="big" style="font-size:16px">${esc(p.nome)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):""}${s.faltaKm!=null&&s.dataProx?" · ":""}${s.dataProx?(s.faltaD<=0?"venceu ":"até ")+fmtD(s.dataProx):""}</div></div><span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Vencida":s.st==="proximo"?"Próxima":"Em dia"}</span></div></div>`}
 function manutencao(){
   const todas=proximasManut(1e6),venc=todas.filter(x=>x.s.st==="vencido"),prox=todas.filter(x=>x.s.st!=="vencido").slice(0,3);
@@ -277,7 +277,7 @@ function manutencao(){
   let h=voltar("Manutenção")+`<button class="btn" style="width:100%;margin-bottom:10px" onclick="novoServico()">+ Lançar manutenção</button><button class="btn sec" style="width:100%;margin:-2px 0 10px" onclick="configManut()">⚙️ Configurar manutenção</button><div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
   if(abaManut==="proximas")h+=`<h2>Próximas manutenções</h2>`+(prox.length?prox.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção com data ou km registrada ainda.</div>`);
   if(abaManut==="vencidas")h+=`<h2>Manutenções vencidas</h2>`+(venc.length?venc.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção vencida ✅</div>`);
-  if(abaManut==="historico")h+=listaServicos(null)+bloco("manut");
+  if(abaManut==="historico"){if(histVid&&!vei(histVid))histVid="";h+=`<label>Carro</label><select onchange="histVid=this.value;render()"><option value="">Todos os carros</option>${S.veiculos.map(v=>`<option value="${v.id}" ${v.id===histVid?"selected":""}>${esc(v.placa)} - ${esc(v.modelo)}</option>`).join("")}</select><div style="margin-top:10px"></div>`+listaServicos(histVid||null)+bloco("manut")}
   h+=`<h2 style="margin-top:18px">Ver por veículo</h2><select onchange="if(this.value)verManutVeiculo(this.value);this.value=''"><option value="">Selecione o veículo…</option>${optsVei()}</select>`+
   (so.length?`<div class="card" style="margin-top:14px;cursor:pointer;border-color:var(--warn)" onclick="ir('pedidos')"><div class="row"><b>🔔 ${so.length} pedido${so.length>1?"s":""} dos clientes</b><span class="mut">ver ›</span></div></div>`:"");
   return h;
@@ -477,7 +477,7 @@ function controle(){
 function bloco(sub){
   let h="";
   if(sub==="manut"){
-    const l=[...S.manut].sort((a,b)=>b.data.localeCompare(a.data));
+    const l=[...S.manut].filter(m=>!histVid||m.vid===histVid).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
     h+=`<h2>Histórico de manutenções</h2>`+(l.length?l.map(m=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(m.item)}</div><div class="mut">${esc(vei(m.vid)?.placa||"-")} · ${fmtD(m.data)} · ${fmtK(m.km)}${m.oficina?" · "+esc(m.oficina):""}</div></div>${+m.valor?`<b>${fmtR(m.valor)}</b>`:""}</div></div>`).join(""):`<div class="card vazio">Registre manutenções pelo plano de cada veículo.</div>`);
   }
   if(sub==="vistorias"){
