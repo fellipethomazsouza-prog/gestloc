@@ -142,14 +142,24 @@ const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+Stri
 let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
-const FOTOS_PNEUS=[{n:"Pneu dianteiro direito",ob:true},{n:"Pneu dianteiro esquerdo",ob:true},{n:"Pneu traseiro direito",ob:true},{n:"Pneu traseiro esquerdo",ob:true},{n:"Motor (capô aberto)",ob:true}];
-const FOTOS_PADRAO=[{n:"Frente",ob:true},{n:"Traseira",ob:true},{n:"Lateral esquerda",ob:true},{n:"Lateral direita",ob:true},{n:"Interior",ob:false},...FOTOS_PNEUS];
-function cfgVist(){const c=S.cfgVist||{};
-  // configurações salvas antes de 17/12/2026 recebem as fotos dos pneus e do motor uma vez
-  if(Array.isArray(c.fotos)&&c.fotos.length&&!c.m1){FOTOS_PNEUS.forEach(f=>{if(!c.fotos.some(x=>x.n.toLowerCase()===f.n.toLowerCase()))c.fotos.push({...f})});c.m1=true}return{dias:+c.dias>0?+c.dias:7,fotos:Array.isArray(c.fotos)&&c.fotos.length?c.fotos:FOTOS_PADRAO,auto:c.auto!==false}}
-// "Painel (km)" é sempre obrigatória (a IA lê o km nela)
-function fotosVist(){return [...cfgVist().fotos.map(f=>f.n),"Painel (km)"]}
-function fotoObrig(n){return n.startsWith("Painel")||!!(cfgVist().fotos.find(f=>f.n===n)||{}).ob}
+// Duas vistorias: SEMANAL (poucas fotos, a cada "dias") e COMPLETA (todas as fotos marcadas, a cada "diasC").
+// Cada foto diz se entra na semanal (sem) e na completa (mes). "Painel (km)" entra sempre (a IA lê o km nela).
+const FOTOS_PADRAO=[["Frente",1],["Traseira",1],["Lateral esquerda",0],["Lateral direita",0],["Interior",0],["Pneu dianteiro direito",0],["Pneu dianteiro esquerdo",0],["Pneu traseiro direito",0],["Pneu traseiro esquerdo",0],["Motor (capô aberto)",0]].map(([n,sem])=>({n,sem:!!sem,mes:true}));
+function cfgVist(){
+  const c=S.cfgVist||{};
+  let fotos=Array.isArray(c.fotos)&&c.fotos.length?c.fotos:null;
+  if(fotos&&!c.v2){ // configuração antiga (uma vistoria só): tudo vai para a completa, Frente e Traseira também para a semanal
+    if(!c.m1)FOTOS_PADRAO.forEach(f=>{if(!fotos.some(x=>x.n.toLowerCase()===f.n.toLowerCase()))fotos.push({n:f.n})});
+    fotos=fotos.map(f=>({n:f.n,mes:true,sem:/^(frente|traseira)$/i.test(f.n)}));c.fotos=fotos;c.v2=true;
+  }
+  return{dias:+c.dias>0?+c.dias:7,diasC:+c.diasC>0?+c.diasC:30,fotos:fotos||FOTOS_PADRAO,auto:c.auto!==false};
+}
+function fotosVist(modelo){const k=modelo==="semanal"?"sem":"mes";return [...cfgVist().fotos.filter(f=>f[k]).map(f=>f.n),"Painel (km)"]}
+function fotoObrig(){return true}
+function ultimaCompleta(vid){return (S.vistorias||[]).filter(x=>x.vid===vid&&(x.modelo==="completa"||x.tipo==="dono"||!x.modelo)).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
+// qual vistoria o carro deve fazer agora
+function modeloDevido(vid){const u=ultimaCompleta(vid);return !u||dias(u.data)<=-cfgVist().diasC?"completa":"semanal"}
+const nomeModelo=m=>m==="semanal"?"semanal":"completa";
 let perfil="dono", tela="inicio", sub="manut", db=null, salvando=null;
 
 function carregarLocal(){try{const t=localStorage.getItem("locagest");if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}}
@@ -199,12 +209,12 @@ function avisos(){
   S.veiculos.filter(v=>v.aluguel&&v.proxVenc&&dias(v.proxVenc)<0&&!pagPendente(v.id)).forEach(v=>a.push({st:"vencido",v,tipo:"Aluguel",txt:"Aluguel em atraso",det:fmtR(v.aluguel)+" · venceu "+fmtD(v.proxVenc)}));
   parcelasAbertas().filter(x=>dias(x.p.venc)<=0).forEach(x=>a.push({st:dias(x.p.venc)<0?"vencido":"proximo",v:vei(x.s.vid),tipo:"Parcela do locatário",txt:(x.s.locatario||"Locatário")+" · "+x.p.n+"/"+x.s.parcelas.length+" "+x.s.servico,det:fmtR(x.p.valor)+(dias(x.p.venc)<0?" · venceu ":" · vence hoje ")+fmtD(x.p.venc)}));
   const pend=S.veiculos.filter(v=>vistAtrasada(v.id));
-  if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria semanal",txt:pend.length+(pend.length>1?" veículos sem vistoria":" veículo sem vistoria")+" nos últimos "+cfgVist().dias+" dias",det:pend.map(v=>v.placa).join(", ")});
+  if(pend.length)a.push({st:"proximo",v:null,tipo:"Vistoria",txt:pend.length+(pend.length>1?" veículos com vistoria pendente":" veículo com vistoria pendente"),det:pend.map(v=>v.placa+" ("+nomeModelo(modeloDevido(v.id))+")").join(", ")});
   S.ocorr.filter(o=>!o.resolvido).forEach(o=>a.push({st:o.urgente?"vencido":"proximo",v:vei(o.vid),tipo:o.urgente?"Urgente":"Solicitação do cliente",txt:o.desc,det:"por "+(o.mot||"motorista")+" em "+fmtD(o.data)}));
   return a.sort((x,y)=>(x.st==="vencido"?0:1)-(y.st==="vencido"?0:1));
 }
 function ultimaVist(vid){return (S.vistorias||[]).filter(x=>x.vid===vid).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
-function vistAtrasada(vid){const u=ultimaVist(vid);return !u||dias(u.data)<=-cfgVist().dias}
+function vistAtrasada(vid){const u=ultimaVist(vid);return !u||dias(u.data)<=-cfgVist().dias||modeloDevido(vid)==="completa"}
 function linkWa(num,msg){const n=String(num||"").replace(/\D/g,"");return "https://wa.me/"+(n.length<=11&&n?"55"+n:n)+"?text="+encodeURIComponent(msg)}
 function msgAviso(a){return "LocaGest - "+a.tipo+"\nVeículo: "+(a.v?a.v.placa+" "+a.v.modelo:"-")+"\n"+a.txt+(a.det?"\n"+a.det:"")}
 
@@ -500,8 +510,8 @@ function bloco(sub){
     const l=[...(S.vistorias||[])].filter(x=>!vistVid||x.vid===vistVid).sort((a,b)=>(b.data||"").localeCompare(a.data||""));
     const pend=S.veiculos.filter(v=>(!vistVid||v.id===vistVid)&&vistAtrasada(v.id)&&v.motWhats);
     h+=`<div class="row" style="gap:8px;margin-bottom:8px"><select style="flex:1" onchange="vistVid=this.value;render()"><option value="">Todos os veículos</option>${S.veiculos.map(v=>`<option value="${v.id}" ${v.id===vistVid?"selected":""}>${esc(v.placa)} · ${esc(v.modelo)}</option>`).join("")}</select><button class="btn sec sm" onclick="configVist()">⚙️ Configurar</button></div>
-    <p class="mut" style="margin:0 0 8px">Prazo: a cada ${cfgVist().dias} dia${cfgVist().dias>1?"s":""} · ${fotosVist().length} fotos (${fotosVist().filter(fotoObrig).length} obrigatórias)</p>
-    ${pend.length?`<div class="card" style="background:#fff8ec"><b>${pend.length} cliente${pend.length>1?"s":""} com vistoria pendente</b><div class="mut">${pend.map(v=>esc(v.placa)).join(", ")}</div><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${pend.map(v=>`<button class="btn wa sm" onclick="enviarLinkVist('${v.id}')">📲 ${esc(v.placa)}</button>`).join("")}</div></div>`:""}
+    <p class="mut" style="margin:0 0 8px">Semanal: a cada ${cfgVist().dias} dias · ${fotosVist("semanal").length} fotos &nbsp;|&nbsp; Completa: a cada ${cfgVist().diasC} dias · ${fotosVist("completa").length} fotos</p>
+    ${pend.length?`<div class="card" style="background:#fff8ec"><b>${pend.length} cliente${pend.length>1?"s":""} com vistoria pendente</b><div class="mut">${pend.map(v=>esc(v.placa)+" ("+nomeModelo(modeloDevido(v.id))+")").join(", ")}</div><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${pend.map(v=>`<button class="btn wa sm" onclick="enviarLinkVist('${v.id}')">📲 ${esc(v.placa)}</button>`).join("")}</div></div>`:""}
     `+`<h2>Vistorias <span><button class="info" onclick="info('Vistoria do dono: feita na entrega do carro ao motorista, serve de referência. Vistoria do motorista: semanal, feita pela área dele. Abra uma vistoria do motorista e toque em Comparar com a entrega para a IA apontar o que mudou nas fotos. Itens marcados como Ruim viram um problema relatado.')">!</button> <button class="btn sm" onclick="novaVistoria('dono')">+ Vistoria do dono</button></span></h2>`+(l.length?l.map(x=>`<div class="card" style="cursor:pointer" onclick="verVistoria('${x.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc(vei(x.vid)?.placa||"-")} · ${fmtD(x.data)}</div><div class="mut">${tipoVist(x)} · ${fmtK(x.km)} · ${esc(x.mot||"")}</div></div><div style="text-align:right"><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span>${x.ia?`<br><span class="pill ${pillIA(x.ia.nivel)}" style="display:inline-block;margin-top:4px">${txtIA(x.ia.nivel)}</span>`:""}</div></div>
      ${(x.fotos||[]).length?`<div style="display:flex;gap:6px;margin-top:8px;overflow-x:auto">${x.fotos.map(f=>`<img src="${esc(f.url)}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;flex:none">`).join("")}</div>`:""}</div>`).join(""):`<div class="card vazio">Nenhuma vistoria ainda. O motorista faz pela área dele.</div>`);
   }
@@ -578,7 +588,7 @@ function motorista(){
   return `${fixo?"":`<label>Veículo</label><select onchange="motVid=this.value;render()">${optsVei(motVid)}</select>`}
   <div class="card cli-top"><div class="mut">Olá${v.motNome?", "+esc(v.motNome.split(" ")[0]):""} 👋</div><div class="big" style="font-size:20px;margin-top:2px">${esc(v.modelo)}</div><div class="mut">${esc(v.placa)} · ${fmtK(v.km)}</div></div>
   <div class="cli-grid">
-   <button class="cli-btn" onclick="novaVistoria()"><i>📸</i><b>Fazer vistoria semanal</b>${pend?`<span class="pill p-warn">Pendente</span>`:`<span class="pill p-ok">Em dia</span>`}</button>
+   <button class="cli-btn" onclick="novaVistoria()"><i>📸</i><b>Fazer vistoria</b>${pend?`<span class="pill p-warn">${modeloDevido(v.id)==="completa"?"Completa pendente":"Pendente"}</span>`:`<span class="pill p-ok">Em dia</span>`}</button>
    <button class="cli-btn" onclick="efetuarPagamento()"><i>💲</i><b>Efetuar pagamento</b>${pagInfo}</button>
    <button class="cli-btn" onclick="solicitarManut()"><i>🔧</i><b>Algo errado no carro?</b><span>Avise com foto ou áudio</span></button>
    <button class="cli-btn" onclick="verContrato()"><i>📄</i><b>Acessar contrato</b></button>
@@ -800,18 +810,19 @@ async function subirFoto(file){
 let vistTipo="motorista";
 let kmIA=null,vistVid="",cfgVR=null;
 const LINK_VIST=location.origin+location.pathname+"?vistoria";
-function configVist(){const c=cfgVist();cfgVR={dias:c.dias,auto:c.auto,fotos:c.fotos.map(f=>({...f}))};desenharCfgVist()}
+function configVist(){const c=cfgVist();cfgVR={dias:c.dias,diasC:c.diasC,auto:c.auto,fotos:c.fotos.map(f=>({...f}))};desenharCfgVist()}
 function desenharCfgVist(){
-  const c=cfgVR;
+  const c=cfgVR,ck=(i,k,t)=>`<label style="display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap;color:var(--tx)"><input type="checkbox" style="width:auto" ${c.fotos[i][k]?"checked":""} onchange="cfgVR.fotos[${i}].${k}=this.checked;desenharCfgVist()"> ${t}</label>`;
+  const nS=c.fotos.filter(f=>f.sem).length+1,nC=c.fotos.filter(f=>f.mes).length+1;
   abrir(`<h2>Configurar vistoria</h2>
-   <label>Prazo para o cliente fazer a vistoria</label>
-   <div class="row" style="gap:8px;justify-content:flex-start"><input type="number" min="1" max="60" value="${c.dias}" style="width:90px" onchange="cfgVR.dias=Math.max(1,Math.min(60,+this.value||7))"><span>dias</span></div>
-   <div class="mn-bts" style="grid-template-columns:repeat(4,1fr);margin-top:8px">${[7,10,15,30].map(d=>`<button type="button" class="mn-bt ${c.dias===d?"on":""}" onclick="cfgVR.dias=${d};desenharCfgVist()"><b>${d} dias</b></button>`).join("")}</div>
-   <h2 style="font-size:15px;margin-top:16px">Fotos da vistoria</h2>
-   <p class="mut" style="margin-top:0">Marque as obrigatórias. A foto do painel é sempre obrigatória (a IA lê o km nela).</p>
-   ${c.fotos.map((f,i)=>`<div class="row" style="margin-top:6px;gap:8px"><input value="${esc(f.n)}" style="flex:1" onchange="cfgVR.fotos[${i}].n=this.value.trim()||cfgVR.fotos[${i}].n"><label style="display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap;color:var(--tx)"><input type="checkbox" style="width:auto" ${f.ob?"checked":""} onchange="cfgVR.fotos[${i}].ob=this.checked"> Obrig.</label><button class="btn del" onclick="cfgVR.fotos.splice(${i},1);desenharCfgVist()">✕</button></div>`).join("")}
-   <div class="row" style="margin-top:6px;gap:8px;opacity:.7"><input value="Painel (km)" disabled style="flex:1"><span class="mut">Sempre</span></div>
-   <button class="btn sec sm" style="margin-top:8px" onclick="cfgVR.fotos.push({n:'Nova foto',ob:false});desenharCfgVist()">+ Adicionar foto</button>
+   <p class="mut" style="margin-top:0">São duas vistorias: a <b>semanal</b>, rápida, com poucas fotos, e a <b>completa</b>, com todas. Quando vence a completa, o cliente faz a completa no lugar da semanal.</p>
+   <div class="g2"><div><label>Semanal a cada</label><div class="row" style="gap:6px;justify-content:flex-start"><input type="number" min="1" max="60" value="${c.dias}" style="width:80px" onchange="cfgVR.dias=Math.max(1,Math.min(60,+this.value||7))"><span>dias</span></div></div>
+   <div><label>Completa a cada</label><div class="row" style="gap:6px;justify-content:flex-start"><input type="number" min="1" max="365" value="${c.diasC}" style="width:80px" onchange="cfgVR.diasC=Math.max(1,Math.min(365,+this.value||30))"><span>dias</span></div></div></div>
+   <h2 style="font-size:15px;margin-top:16px">Fotos <span class="mut" style="font-weight:400;font-size:13px">semanal: ${nS} · completa: ${nC}</span></h2>
+   <p class="mut" style="margin-top:0">Marque em qual vistoria cada foto é obrigatória. A do painel entra nas duas (a IA lê o km nela).</p>
+   ${c.fotos.map((f,i)=>`<div class="card" style="padding:8px 10px;margin:6px 0"><div class="row" style="gap:8px"><input value="${esc(f.n)}" style="flex:1" onchange="cfgVR.fotos[${i}].n=this.value.trim()||cfgVR.fotos[${i}].n"><button class="btn del" onclick="cfgVR.fotos.splice(${i},1);desenharCfgVist()">✕</button></div><div class="row" style="justify-content:flex-start;gap:16px;margin-top:6px">${ck(i,"sem","Semanal")}${ck(i,"mes","Completa")}</div></div>`).join("")}
+   <div class="card" style="padding:8px 10px;margin:6px 0;opacity:.7"><b>Painel (km)</b> <span class="mut">· semanal e completa, sempre</span></div>
+   <button class="btn sec sm" style="margin-top:4px" onclick="cfgVR.fotos.push({n:'Nova foto',sem:false,mes:true});desenharCfgVist()">+ Adicionar foto</button>
    <label style="display:flex;gap:8px;align-items:center;margin-top:16px;color:var(--tx)"><input type="checkbox" style="width:auto" ${c.auto?"checked":""} onchange="cfgVR.auto=this.checked"> Mandar o link da vistoria para o cliente pelo WhatsApp quando vencer o prazo</label>
    <p class="mut" style="margin:4px 0 0">O envio automático começa a funcionar quando o WhatsApp do LocaGest estiver conectado. Até lá, use o botão 📲 na lista de vistorias.</p>
    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCfgVist()">Salvar</button></div>`);
@@ -820,9 +831,9 @@ function salvarCfgVist(){
   const nomes=cfgVR.fotos.map(f=>f.n.toLowerCase());
   if(new Set(nomes).size!==nomes.length)return toast("Há duas fotos com o mesmo nome");
   if(nomes.some(n=>n.startsWith("painel")))return toast("A foto do painel já existe, troque o nome");
-  S.cfgVist={m1:true,dias:cfgVR.dias,auto:cfgVR.auto,fotos:cfgVR.fotos.filter(f=>f.n)};salvar();fechar();render();toast("Vistoria configurada");
+  S.cfgVist={v2:true,dias:cfgVR.dias,diasC:cfgVR.diasC,auto:cfgVR.auto,fotos:cfgVR.fotos.filter(f=>f.n)};salvar();fechar();render();toast("Vistoria configurada");
 }
-function msgLinkVist(v){return `Olá${v.motNome?" "+v.motNome.split(" ")[0]:""}! Está na hora da vistoria do ${v.modelo} ${v.placa}. Abra o link, entre com seu e-mail e tire as fotos pelo celular:\n${LINK_VIST}`}
+function msgLinkVist(v){return `Olá${v.motNome?" "+v.motNome.split(" ")[0]:""}! Está na hora da vistoria ${nomeModelo(modeloDevido(v.id))} do ${v.modelo} ${v.placa}. Abra o link, entre com seu e-mail e tire as fotos pelo celular:\n${LINK_VIST}`}
 async function enviarLinkVist(vid){
   const v=vei(vid);if(!v||!v.motWhats)return toast("Cliente sem WhatsApp cadastrado");
   if(WZ.st&&WZ.st.status==="WORKING"){
@@ -831,20 +842,24 @@ async function enviarLinkVist(vid){
   }
   window.open(linkWa(v.motWhats,msgLinkVist(v)),"_blank");v.linkVist=hoje();salvar();
 }
-function novaVistoria(tipo){
+let vistModelo="completa";
+function novaVistoria(tipo,modelo){
   kmIA=null;
   vistTipo=tipo==="dono"?"dono":"motorista";
   if(vistTipo==="dono"){if(semVei())return;if(vistVid&&vei(vistVid))motVid=vistVid;if(!motVid||!vei(motVid))motVid=S.veiculos[0].id}
   const v=vei(motVid);
-  abrir(`<h2>${vistTipo==="dono"?"Vistoria do dono":"Vistoria · "+esc(v.placa)}</h2><div id="fvi">
+  vistModelo=vistTipo==="dono"?"completa":(modelo||modeloDevido(v.id));
+  const FV=fotosVist(vistModelo);
+  abrir(`<h2>${vistTipo==="dono"?"Vistoria do dono":"Vistoria "+nomeModelo(vistModelo)+" · "+esc(v.placa)}</h2>
+   ${vistTipo==="dono"?"":`<p class="mut" style="margin-top:-6px">${FV.length} fotos${vistModelo==="semanal"?` · <a href="#" onclick="novaVistoria(null,'completa');return false">fazer a completa</a>`:""}</p>`}<div id="fvi">
    ${vistTipo==="dono"?`<label>Veículo</label><select onchange="motVid=this.value">${optsVei(motVid)}</select><p class="mut" style="margin:6px 0 0">Use na entrega do carro ao motorista. A IA compara as vistorias do motorista com esta.</p>`:""}
    <label style="margin-top:12px">1º Foto do painel *</label>
-   <input type="file" accept="image/*" capture="environment" data-foto="${fotosVist().findIndex(f=>f.startsWith("Painel"))}" id="fotoPainel" style="display:none" onchange="lerKmPainel(this)">
+   <input type="file" accept="image/*" capture="environment" data-foto="${FV.findIndex(f=>f.startsWith("Painel"))}" id="fotoPainel" style="display:none" onchange="lerKmPainel(this)">
    <button type="button" class="btn sec" id="btnPainel" style="width:100%;border:1px dashed var(--pri)" onclick="$('#fotoPainel').click()">📷 Fotografar o painel · a IA lê o km</button>
    <p id="kmMsg" class="mut" style="font-size:13px;margin:6px 0 0"></p>
    <div class="g2"><div><label>Km do painel</label><input name="km" id="kmVist" type="number" inputmode="numeric" placeholder="${v.km||""}"></div><div><label>${vistTipo==="dono"?"Entregue para":"Motorista"}</label><input name="mot" value="${esc(v.motNome)}"></div></div>
    <h2 style="font-size:15px;margin-top:16px">Outras fotos</h2>
-   ${fotosVist().map((f,i)=>f.startsWith("Painel")?"":`<label>${esc(f)}${fotoObrig(f)?" *":""}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
+   ${FV.map((f,i)=>f.startsWith("Painel")?"":`<label>${esc(f)} *</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
    <h2 style="font-size:15px;margin-top:16px">Estado do carro</h2>
    ${ITENS_VIST.map((it,i)=>`<div class="row" style="margin-top:8px"><span>${it}</span><select data-item="${i}" style="width:130px"><option>Bom</option><option>Atenção</option><option>Ruim</option></select></div>`).join("")}
    <label style="margin-top:14px">Estado geral</label><select name="geral"><option>Bom</option><option>Regular</option><option>Ruim</option></select>
@@ -856,7 +871,7 @@ async function salvarVistoria(){
   if(!km)return toast("Digite a km do painel");
   if(km<(+v.km||0))return toast("Km menor que a atual ("+fmtK(v.km)+")");
   const inputs=[...document.querySelectorAll("#fvi [data-foto]")];
-  const FV=fotosVist();
+  const FV=fotosVist(vistModelo);
   const painel=inputs.find(i=>FV[i.dataset.foto].startsWith("Painel"));
   if(!painel.files[0])return toast("Tire a foto do painel");
   const falta=inputs.filter(i=>!i.files[0]&&fotoObrig(FV[i.dataset.foto])).map(i=>FV[i.dataset.foto]);
@@ -868,14 +883,14 @@ async function salvarVistoria(){
   S.vistorias=S.vistorias||[];
   const luzes=kmIA&&kmIA.luzes&&kmIA.luzes.length?kmIA.luzes:[];
   const obs=[o.obs,luzes.length?"Luz acesa no painel: "+luzes.join(", "):""].filter(Boolean).join(" · ");
-  S.vistorias.push({id:uid(),vid:v.id,tipo:vistTipo,data:hoje(),km,mot:o.mot,geral:o.geral,itens,obs,fotos,kmIA:kmIA?{km:kmIA.km,confianca:kmIA.confianca,luzes}:null});
+  S.vistorias.push({id:uid(),vid:v.id,tipo:vistTipo,modelo:vistModelo,data:hoje(),km,mot:o.mot,geral:o.geral,itens,obs,fotos,kmIA:kmIA?{km:kmIA.km,confianca:kmIA.confianca,luzes}:null});
   if(luzes.length)S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:o.mot,desc:"Luz de alerta no painel (vistoria): "+luzes.join(", "),foto:"",resolvido:false});
   v.km=km;
   const ruins=Object.entries(itens).filter(([,s])=>s==="Ruim").map(([k])=>k);
   if(ruins.length||o.geral==="Ruim")S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:o.mot,desc:"Vistoria: "+(ruins.length?ruins.join(", ")+" em estado ruim":"estado geral ruim")+(o.obs?" · "+o.obs:""),foto:"",resolvido:false});
   salvar();fechar();render();toast("Vistoria salva");
 }
-function tipoVist(x){return x.tipo==="dono"?"Dono":"Motorista"}
+function tipoVist(x){return (x.tipo==="dono"?"Dono":"Motorista")+(x.modelo?" · "+nomeModelo(x.modelo):"")}
 function baseDono(x){return (S.vistorias||[]).filter(y=>y.vid===x.vid&&y.tipo==="dono"&&y.id!==x.id&&(y.data||"")<=(x.data||"")&&(y.fotos||[]).length).sort((a,b)=>(b.data||"").localeCompare(a.data||""))[0]}
 function pillIA(n){return n==="grave"?"p-bad":n==="atencao"?"p-warn":"p-ok"}
 function txtIA(n){return n==="grave"?"IA: diferença grave":n==="atencao"?"IA: atenção":"IA: sem alterações"}
