@@ -142,8 +142,11 @@ const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+Stri
 let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
-const FOTOS_PADRAO=[{n:"Frente",ob:true},{n:"Traseira",ob:true},{n:"Lateral esquerda",ob:true},{n:"Lateral direita",ob:true},{n:"Interior",ob:false}];
-function cfgVist(){const c=S.cfgVist||{};return{dias:+c.dias>0?+c.dias:7,fotos:Array.isArray(c.fotos)&&c.fotos.length?c.fotos:FOTOS_PADRAO,auto:c.auto!==false}}
+const FOTOS_PNEUS=[{n:"Pneu dianteiro direito",ob:true},{n:"Pneu dianteiro esquerdo",ob:true},{n:"Pneu traseiro direito",ob:true},{n:"Pneu traseiro esquerdo",ob:true},{n:"Motor (capô aberto)",ob:true}];
+const FOTOS_PADRAO=[{n:"Frente",ob:true},{n:"Traseira",ob:true},{n:"Lateral esquerda",ob:true},{n:"Lateral direita",ob:true},{n:"Interior",ob:false},...FOTOS_PNEUS];
+function cfgVist(){const c=S.cfgVist||{};
+  // configurações salvas antes de 17/12/2026 recebem as fotos dos pneus e do motor uma vez
+  if(Array.isArray(c.fotos)&&c.fotos.length&&!c.m1){FOTOS_PNEUS.forEach(f=>{if(!c.fotos.some(x=>x.n.toLowerCase()===f.n.toLowerCase()))c.fotos.push({...f})});c.m1=true}return{dias:+c.dias>0?+c.dias:7,fotos:Array.isArray(c.fotos)&&c.fotos.length?c.fotos:FOTOS_PADRAO,auto:c.auto!==false}}
 // "Painel (km)" é sempre obrigatória (a IA lê o km nela)
 function fotosVist(){return [...cfgVist().fotos.map(f=>f.n),"Painel (km)"]}
 function fotoObrig(n){return n.startsWith("Painel")||!!(cfgVist().fotos.find(f=>f.n===n)||{}).ob}
@@ -817,7 +820,7 @@ function salvarCfgVist(){
   const nomes=cfgVR.fotos.map(f=>f.n.toLowerCase());
   if(new Set(nomes).size!==nomes.length)return toast("Há duas fotos com o mesmo nome");
   if(nomes.some(n=>n.startsWith("painel")))return toast("A foto do painel já existe, troque o nome");
-  S.cfgVist={dias:cfgVR.dias,auto:cfgVR.auto,fotos:cfgVR.fotos.filter(f=>f.n)};salvar();fechar();render();toast("Vistoria configurada");
+  S.cfgVist={m1:true,dias:cfgVR.dias,auto:cfgVR.auto,fotos:cfgVR.fotos.filter(f=>f.n)};salvar();fechar();render();toast("Vistoria configurada");
 }
 function msgLinkVist(v){return `Olá${v.motNome?" "+v.motNome.split(" ")[0]:""}! Está na hora da vistoria do ${v.modelo} ${v.placa}. Abra o link, entre com seu e-mail e tire as fotos pelo celular:\n${LINK_VIST}`}
 async function enviarLinkVist(vid){
