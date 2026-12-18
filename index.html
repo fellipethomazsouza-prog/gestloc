@@ -67,6 +67,14 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 .mn-bt{background:#fff;border:2px solid var(--ln);border-radius:14px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit;color:var(--tx)}
 .mn-bt i{font-style:normal;font-size:24px}.mn-bt b{font-size:14px}
 .mn-bt.on{border-color:var(--pri);background:#eef5fd;box-shadow:0 0 0 3px rgba(15,95,168,.12)}
+.vtab{border:1px solid var(--ln);border-radius:12px;overflow:hidden}
+.vth,.vtr{display:grid;grid-template-columns:1fr 74px 74px 34px;align-items:center}
+.vth{background:#f4f6f8;font-size:12px;font-weight:600;color:var(--mut);text-align:center;padding:6px 0}
+.vth span:first-child{text-align:left;padding-left:12px}.vth small{font-weight:400}
+.vtr{border-top:1px solid var(--ln);min-height:46px}
+.vnome{border:0!important;background:none!important;padding:10px 12px!important;font-size:15px;min-width:0;width:100%}
+.vck{width:22px!important;height:22px;justify-self:center;margin:0;accent-color:var(--pri)}
+.vdel{border:0;background:none;color:var(--bad);font-size:16px;cursor:pointer}
 .faltando{border:2px solid var(--bad)!important;background:#fff5f5!important}
 .chips{display:flex;flex-wrap:wrap;gap:6px;max-height:132px;overflow-y:auto;padding:8px;border:1px solid var(--ln);border-radius:10px;background:#fafcfe}
 .chip{border:1px solid #cfd9e4;background:#fff;color:var(--tx);border-radius:16px;padding:6px 11px;font-size:13px;cursor:pointer;font-family:inherit}
@@ -818,11 +826,12 @@ function desenharCfgVist(){
    <p class="mut" style="margin-top:0">São duas vistorias: a <b>semanal</b>, rápida, com poucas fotos, e a <b>completa</b>, com todas. Quando vence a completa, o cliente faz a completa no lugar da semanal.</p>
    <div class="g2"><div><label>Semanal a cada</label><div class="row" style="gap:6px;justify-content:flex-start"><input type="number" min="1" max="60" value="${c.dias}" style="width:80px" onchange="cfgVR.dias=Math.max(1,Math.min(60,+this.value||7))"><span>dias</span></div></div>
    <div><label>Completa a cada</label><div class="row" style="gap:6px;justify-content:flex-start"><input type="number" min="1" max="365" value="${c.diasC}" style="width:80px" onchange="cfgVR.diasC=Math.max(1,Math.min(365,+this.value||30))"><span>dias</span></div></div></div>
-   <h2 style="font-size:15px;margin-top:16px">Fotos <span class="mut" style="font-weight:400;font-size:13px">semanal: ${nS} · completa: ${nC}</span></h2>
-   <p class="mut" style="margin-top:0">Marque em qual vistoria cada foto é obrigatória. A do painel entra nas duas (a IA lê o km nela).</p>
-   ${c.fotos.map((f,i)=>`<div class="card" style="padding:8px 10px;margin:6px 0"><div class="row" style="gap:8px"><input value="${esc(f.n)}" style="flex:1" onchange="cfgVR.fotos[${i}].n=this.value.trim()||cfgVR.fotos[${i}].n"><button class="btn del" onclick="cfgVR.fotos.splice(${i},1);desenharCfgVist()">✕</button></div><div class="row" style="justify-content:flex-start;gap:16px;margin-top:6px">${ck(i,"sem","Semanal")}${ck(i,"mes","Completa")}</div></div>`).join("")}
-   <div class="card" style="padding:8px 10px;margin:6px 0;opacity:.7"><b>Painel (km)</b> <span class="mut">· semanal e completa, sempre</span></div>
-   <button class="btn sec sm" style="margin-top:4px" onclick="cfgVR.fotos.push({n:'Nova foto',sem:false,mes:true});desenharCfgVist()">+ Adicionar foto</button>
+   <h2 style="font-size:15px;margin-top:16px">Fotos</h2>
+   <p class="mut" style="margin-top:0">Marque ✓ as fotos de cada vistoria.</p>
+   <div class="vtab"><div class="vth"><span>Foto</span><span>Semanal<br><small>${nS} fotos</small></span><span>Completa<br><small>${nC} fotos</small></span><span></span></div>
+   ${c.fotos.map((f,i)=>`<div class="vtr"><input class="vnome" value="${esc(f.n)}" onchange="cfgVR.fotos[${i}].n=this.value.trim()||cfgVR.fotos[${i}].n"><input type="checkbox" class="vck" ${f.sem?"checked":""} onchange="cfgVR.fotos[${i}].sem=this.checked;desenharCfgVist()"><input type="checkbox" class="vck" ${f.mes?"checked":""} onchange="cfgVR.fotos[${i}].mes=this.checked;desenharCfgVist()"><button class="vdel" title="Remover" onclick="cfgVR.fotos.splice(${i},1);desenharCfgVist()">✕</button></div>`).join("")}
+   <div class="vtr" style="opacity:.6"><span class="vnome">Painel (km)</span><input type="checkbox" class="vck" checked disabled><input type="checkbox" class="vck" checked disabled><span></span></div></div>
+   <button class="btn sec sm" style="margin-top:8px" onclick="cfgVR.fotos.push({n:'Nova foto',sem:false,mes:true});desenharCfgVist()">+ Adicionar foto</button>
    <label style="display:flex;gap:8px;align-items:center;margin-top:16px;color:var(--tx)"><input type="checkbox" style="width:auto" ${c.auto?"checked":""} onchange="cfgVR.auto=this.checked"> Mandar o link da vistoria para o cliente pelo WhatsApp quando vencer o prazo</label>
    <p class="mut" style="margin:4px 0 0">O envio automático começa a funcionar quando o WhatsApp do LocaGest estiver conectado. Até lá, use o botão 📲 na lista de vistorias.</p>
    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCfgVist()">Salvar</button></div>`);
