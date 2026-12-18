@@ -24,7 +24,15 @@ const CAMPOS: Record<string, string> = {
   certidao_tj: "Certidão de processos do Tribunal de Justiça (cível e criminal)",
   pontos_cnh: "Print da pontuação da CNH (Carteira Digital de Trânsito)",
   serasa: "Print da consulta do CPF no Serasa",
+  selfie: "Selfie da pessoa segurando a CNH",
 };
+// o que a locadora escolheu pedir (gravado no convite); convites antigos usam o padrão
+const DOCS_PD: Record<string, string> = { cnh: "obrig", comprovante: "obrig", antecedentes: "opc", certidao_tj: "opc", pontos_cnh: "opc", serasa: "opc", selfie: "nao" };
+const CAMPOS_PD: Record<string, string> = { nascimento: "obrig", email: "opc", endereco: "opc", app: "opc", cnh_numero: "obrig", cnh_categoria: "opc", cnh_validade: "opc", renda: "nao", referencia: "nao" };
+function cfgDe(p: any) {
+  const c = p.config || {};
+  return { campos: { ...CAMPOS_PD, ...(c.campos || {}) }, docs: { ...DOCS_PD, ...(c.docs || {}) }, extras: Array.isArray(c.extras) ? c.extras : [] };
+}
 const TIPOS = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 async function porToken(token: string) {
@@ -146,11 +154,11 @@ Deno.serve(async (req) => {
     if (acao === "ver" || acao === "arquivo" || acao === "enviar") {
       const p = await porToken(String(b.token || ""));
       if (!p) return resp({ erro: "Link inválido. Peça um novo link à locadora." }, 404);
-      if (acao === "ver") return resp({ nome: p.nome_convite, empresa: p.empresa, status: p.status, enviados: Object.keys(p.arquivos || {}) });
+      if (acao === "ver") return resp({ nome: p.nome_convite, empresa: p.empresa, status: p.status, enviados: Object.keys(p.arquivos || {}), config: p.config || null });
       if (p.status !== "convite") return resp({ erro: "Este cadastro já foi enviado. Obrigado!" }, 409);
       if (acao === "arquivo") {
         const campo = String(b.campo || ""), tipo = String(b.tipo || "");
-        if (!CAMPOS[campo]) return resp({ erro: "Documento desconhecido." }, 400);
+        if (!CAMPOS[campo] || cfgDe(p).docs[campo] === "nao") return resp({ erro: "Documento desconhecido." }, 400);
         if (!TIPOS.includes(tipo)) return resp({ erro: "Use foto (JPG/PNG) ou PDF." }, 415);
         const bin = Uint8Array.from(atob(String(b.arquivo || "")), (c) => c.charCodeAt(0));
         if (!bin.length || bin.length > 6_000_000) return resp({ erro: "Arquivo vazio ou maior que 5 MB." }, 413);
@@ -164,9 +172,14 @@ Deno.serve(async (req) => {
       // enviar
       const d = b.dados || {};
       const cpf = String(d.cpf || "").replace(/\D/g, "");
-      if (!d.nome || cpf.length !== 11 || !d.nascimento || !d.whatsapp || !d.cnh_numero) return resp({ erro: "Preencha nome, CPF, nascimento, WhatsApp e número da CNH." }, 400);
+      const cfg = cfgDe(p);
+      if (!d.nome || cpf.length !== 11 || !d.whatsapp) return resp({ erro: "Preencha nome, CPF e WhatsApp." }, 400);
+      const faltaCampo = Object.entries(cfg.campos).filter(([k, v]) => v === "obrig" && !d[k]).map(([k]) => k);
+      if (faltaCampo.length) return resp({ erro: "Preencha os campos com *." }, 400);
       if (d.consentimento !== true) return resp({ erro: "É preciso autorizar a análise dos dados." }, 400);
-      if (!p.arquivos?.cnh || !p.arquivos?.comprovante) return resp({ erro: "Anexe a CNH e o comprovante de residência." }, 400);
+      const faltaDoc = Object.entries(cfg.docs).filter(([k, v]) => v === "obrig" && !p.arquivos?.[k]).map(([k]) => CAMPOS[k] || k);
+      if (faltaDoc.length) return resp({ erro: "Anexe: " + faltaDoc.join(", ") + "." }, 400);
+      if (Array.isArray(d.extras)) d.extras = d.extras.slice(0, 20).map((x: any) => ({ pergunta: String(x.pergunta || "").slice(0, 200), resposta: String(x.resposta || "").slice(0, 500) }));
       const dados = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 300) : v]));
       dados.consentimento_em = new Date().toISOString();
       await adm.from("pretendentes").update({ dados, status: "enviado", enviado_em: new Date().toISOString() }).eq("id", p.id);
