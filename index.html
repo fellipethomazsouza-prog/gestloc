@@ -59,6 +59,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 .cli-btn:active{transform:scale(.98)}
 .cli-btn i{font-style:normal;font-size:34px}
 .cli-btn b{font-size:15px;line-height:1.25;text-align:center}
+.cli-btn>span:not(.pill){font-size:12px;color:var(--mut);text-align:center}
 .cli-sos{grid-column:1/-1;background:var(--bad);border-color:var(--bad);color:#fff;min-height:96px;flex-direction:row;gap:12px}
 .cli-sos b{font-size:17px}
 .cli-sos span{display:none}
@@ -204,7 +205,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function toast(t){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",2200)}
 function abrir(html){$("#sheet").innerHTML=html;$("#modal").classList.add("on")}
-function fechar(){$("#modal").classList.remove("on")}
+function fechar(){if(typeof pararGravacao==="function")pararGravacao(true);$("#modal").classList.remove("on")}
 $("#modal").addEventListener("click",e=>{if(e.target.id==="modal")fechar()});
 function info(t){abrir(`<h2>Informação</h2><p class="mut" style="font-size:15px;line-height:1.5">${t}</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`)}
 function optsVei(sel){return S.veiculos.map(v=>`<option value="${v.id}" ${v.id===sel?"selected":""}>${esc(v.placa)} - ${esc(v.modelo)}</option>`).join("")}
@@ -502,7 +503,7 @@ function bloco(sub){
   }
   if(sub==="ocorr"){
     const l=[...S.ocorr].sort((a,b)=>(a.resolvido?1:0)-(b.resolvido?1:0));
-    h+=`<h2>Solicitações dos clientes</h2>`+(l.length?l.map(o=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(o.desc)}</div><div class="mut">${esc(vei(o.vid)?.placa||"-")} · ${fmtD(o.data)} · ${esc(o.mot||"")}</div>${o.foto?`<img src="${o.foto}" style="max-width:120px;border-radius:8px;margin-top:6px">`:""}</div>${o.resolvido?`<span class="pill p-ok">Resolvido</span>`:`<button class="btn sec sm" onclick="resolver('${o.id}')">Resolvido</button>`}</div></div>`).join(""):`<div class="card vazio">Nenhuma solicitação dos clientes.</div>`);
+    h+=`<h2>Solicitações dos clientes</h2>`+(l.length?l.map(o=>`<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(o.desc)}</div><div class="mut">${esc(vei(o.vid)?.placa||"-")} · ${fmtD(o.data)} · ${esc(o.mot||"")}</div>${(o.fotos&&o.fotos.length?o.fotos:o.foto?[o.foto]:[]).length?`<div style="display:flex;gap:6px;margin-top:6px;overflow-x:auto">${(o.fotos&&o.fotos.length?o.fotos:[o.foto]).map(u=>`<a href="${esc(u)}" target="_blank"><img src="${esc(u)}" style="width:90px;height:90px;object-fit:cover;border-radius:8px;flex:none"></a>`).join("")}</div>`:""}${o.audio?`<audio controls src="${esc(o.audio)}" style="width:100%;margin-top:6px"></audio>`:""}</div>${o.resolvido?`<span class="pill p-ok">Resolvido</span>`:""}</div>${o.resolvido?"":`<div class="acts" style="margin-top:8px"><button class="btn sec sm" onclick="resolver('${o.id}')">Resolvido</button>${isDono?`<button class="btn sm" onclick="novoServico('${o.vid}','${o.id}')">Lançar manutenção</button>`:""}</div>`}</div>`).join(""):`<div class="card vazio">Nenhuma solicitação dos clientes.</div>`);
   }
   return h;
 }
@@ -564,7 +565,7 @@ function motorista(){
   <div class="cli-grid">
    <button class="cli-btn" onclick="novaVistoria()"><i>📸</i><b>Fazer vistoria semanal</b>${pend?`<span class="pill p-warn">Pendente</span>`:`<span class="pill p-ok">Em dia</span>`}</button>
    <button class="cli-btn" onclick="efetuarPagamento()"><i>💲</i><b>Efetuar pagamento</b>${pagInfo}</button>
-   <button class="cli-btn" onclick="solicitarManut()"><i>🔧</i><b>Solicitar manutenção</b></button>
+   <button class="cli-btn" onclick="solicitarManut()"><i>🔧</i><b>Algo errado no carro?</b><span>Avise com foto ou áudio</span></button>
    <button class="cli-btn" onclick="verContrato()"><i>📄</i><b>Acessar contrato</b></button>
    <button class="cli-btn cli-sos" onclick="acionarSeguro()"><i>🚨</i><b>Acionar seguro / guincho</b><span>Atendimento de emergência</span></button>
   </div>`;
@@ -609,22 +610,46 @@ async function enviarComprovante(){
 let urgManut="normal";
 function solicitarManut(){
   urgManut="normal";
-  abrir(`<h2>Solicitar manutenção</h2><div id="fsm">
-   <label>O que está acontecendo?</label><textarea name="desc" rows="3" placeholder="Ex.: barulho no freio, luz acesa no painel"></textarea>
+  audioM=null;pararGravacao(true);
+  abrir(`<h2>Algo errado no carro?</h2><div id="fsm">
+   <label>Conte o que está acontecendo</label>
+   <button type="button" class="btn sec" id="btnAudio" style="width:100%;border:1px dashed var(--pri)" onclick="gravarAudio()">🎤 Gravar áudio (até 1 min)</button>
+   <div id="audioPrev" style="margin-top:6px"></div>
+   <textarea name="desc" rows="2" placeholder="Ou escreva: barulho no freio, luz acesa no painel…" style="margin-top:8px"></textarea>
    <label>O carro está rodando?</label>
    <div class="lg-tipos" style="margin-top:4px"><button type="button" class="lg-tipo on" id="u1" onclick="setUrg('normal')"><b>Sim, rodando</b><small>Pode agendar</small></button><button type="button" class="lg-tipo" id="u2" onclick="setUrg('parado')"><b>Não, parado</b><small>Urgente</small></button></div>
-   <label>Foto (opcional)</label><input type="file" accept="image/*" capture="environment" id="fotoM"></div>
+   <label>Fotos (até 3, opcional)</label><input type="file" accept="image/*" multiple id="fotoM"></div>
    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="btnM" onclick="enviarManut()">Enviar à locadora</button></div>`);
 }
+let audioM=null,gravador=null,gravTimer=null;
+async function gravarAudio(){
+  if(gravador&&gravador.state==="recording")return pararGravacao();
+  if(!navigator.mediaDevices||!window.MediaRecorder)return toast("Este celular não grava áudio aqui. Escreva o problema.");
+  let st;try{st=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){return toast("Permita o microfone para gravar")}
+  const tipos=["audio/webm;codecs=opus","audio/mp4","audio/webm"].filter(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
+  gravador=new MediaRecorder(st,{mimeType:tipos[0],audioBitsPerSecond:24000});const partes=[];let seg=0;
+  gravador.ondataavailable=e=>e.data.size&&partes.push(e.data);
+  gravador.onstop=()=>{st.getTracks().forEach(t=>t.stop());clearInterval(gravTimer);const b=$("#btnAudio");if(gravador._descartar||!b)return;
+    const blob=new Blob(partes,{type:gravador.mimeType});const fr=new FileReader();
+    fr.onload=()=>{audioM=fr.result;b.textContent="🎤 Gravar de novo";b.classList.remove("faltando");$("#audioPrev").innerHTML=`<audio controls src="${audioM}" style="width:100%"></audio><button type="button" class="btn del" style="margin-top:4px" onclick="audioM=null;$('#audioPrev').innerHTML=''">Apagar áudio</button>`};fr.readAsDataURL(blob)};
+  gravador.start();const b=$("#btnAudio");b.classList.add("faltando");b.textContent="⏹️ Gravando… 0s · toque para parar";
+  gravTimer=setInterval(()=>{seg++;const bb=$("#btnAudio");if(bb)bb.textContent="⏹️ Gravando… "+seg+"s · toque para parar";if(seg>=60)pararGravacao()},1000);
+}
+function pararGravacao(descartar){if(gravador&&gravador.state==="recording"){gravador._descartar=!!descartar;gravador.stop()}clearInterval(gravTimer)}
 function setUrg(u){urgManut=u;$("#u1").classList.toggle("on",u==="normal");$("#u2").classList.toggle("on",u==="parado")}
 async function enviarManut(){
-  const v=vei(motVid),o=form("fsm");if(!o.desc)return toast("Conte o que está acontecendo");
+  const v=vei(motVid),o=form("fsm");
+  if(gravador&&gravador.state==="recording")return toast("Toque em parar a gravação primeiro");
+  const arqs=[...$("#fotoM").files].slice(0,3);
+  if(!o.desc&&!audioM&&!arqs.length)return toast("Grave um áudio, escreva ou mande uma foto");
   const b=$("#btnM");b.disabled=true;b.textContent="Enviando...";
-  const f=$("#fotoM").files[0];let foto="";if(f){const r=await subirFoto(f);foto=r?r.url:""}
-  S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:v.motNome||"",desc:(urgManut==="parado"?"URGENTE – carro parado: ":"Manutenção solicitada: ")+o.desc,foto,urgente:urgManut==="parado",resolvido:false});
+  const fotos=[];for(const f of arqs){const r=await subirFoto(f);if(r)fotos.push(r.url)}
+  const txt=o.desc||(audioM?"(mensagem de áudio)":"(veja as fotos)");
+  S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:v.motNome||"",desc:(urgManut==="parado"?"URGENTE – carro parado: ":"Manutenção solicitada: ")+txt,foto:fotos[0]||"",fotos,audio:audioM||"",urgente:urgManut==="parado",resolvido:false});
+  audioM=null;
   salvar();render();
   const E=S.empresa||{};
-  abrir(`<h2>Pedido enviado ✅</h2><p>A locadora já recebeu sua solicitação${urgManut==="parado"?" como <b>urgente</b>":""}.</p>${E.whats?`<a class="btn wa" style="display:block;text-align:center;text-decoration:none" target="_blank" href="${linkWa(E.whats,"Olá! Solicitei manutenção no LocaGest.\nVeículo: "+v.placa+" "+v.modelo+"\n"+o.desc)}">Avisar também no WhatsApp</a><p class="mut" style="text-align:center">WhatsApp da locadora: ${esc(E.whats)}</p>`:""}<div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
+  abrir(`<h2>Pedido enviado ✅</h2><p>A locadora já recebeu sua solicitação${urgManut==="parado"?" como <b>urgente</b>":""}.</p>${E.whats?`<a class="btn wa" style="display:block;text-align:center;text-decoration:none" target="_blank" href="${linkWa(E.whats,"Olá! Avisei um problema no LocaGest.\nVeículo: "+v.placa+" "+v.modelo+"\n"+txt)}">Avisar também no WhatsApp</a><p class="mut" style="text-align:center">WhatsApp da locadora: ${esc(E.whats)}</p>`:""}<div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button></div>`);
 }
 function verContrato(){
   const v=vei(motVid),c=v.contrato;
@@ -658,6 +683,28 @@ function reduzir(file){return new Promise(r=>{if(!file)return r("");const fr=new
 async function relatar(){const o=form("fo");if(!o.desc)return toast("Descreva o problema");const foto=await reduzir($("#foto").files[0]);S.ocorr.push({id:uid(),vid:motVid,data:hoje(),mot:o.mot,desc:o.desc,foto,resolvido:false});salvar();render();toast("Enviado ao dono")}
 
 // ---------- Vistoria ----------
+async function lerKmPainel(inp){
+  const f=inp.files[0],msg=$("#kmMsg"),btn=$("#btnPainel"),kmEl=$("#kmVist");if(!f)return;
+  const v=vei(motVid);kmIA=null;kmEl.classList.remove("faltando");
+  btn.textContent="✅ Foto do painel tirada · tocar para trocar";
+  if(!SB||!sbLogado){msg.style.color="";msg.textContent="Digite o km que aparece no painel.";kmEl.focus();return}
+  try{
+    btn.disabled=true;msg.style.color="";msg.textContent="⏳ A IA está lendo o km do painel…";
+    const c=await imgCanvas(f,1600);if(!c)throw Error("Não consegui abrir a foto");
+    const r=await SB.functions.invoke("ler-nota",{body:{modo:"km",tipo:"image/jpeg",arquivo:c.toDataURL("image/jpeg",.85).split(",")[1]}});
+    let d=r.data;if(r.error){let m=r.error.message;try{const x=await r.error.context.json();m=x.erro||m}catch(e){}throw Error(m)}
+    const n=d&&d.dados;if(!n)throw Error((d&&d.erro)||"Não consegui ler o painel");
+    const luzes=Array.isArray(n.luzes_alerta)?n.luzes_alerta.map(String).filter(Boolean).slice(0,6):[];
+    const km=Math.round(+n.km)||null;kmIA={km,confianca:n.confianca||"",luzes};
+    const avisoLuz=luzes.length?`<div style="color:var(--bad);margin-top:4px">⚠️ Luz acesa no painel: <b>${esc(luzes.join(", "))}</b>. A locadora será avisada.</div>`:"";
+    if(!km){kmEl.classList.add("faltando");msg.style.color="var(--bad)";msg.innerHTML="Não consegui ler o km"+(n.observacao?" ("+esc(n.observacao)+")":"")+". Digite o número ou tire outra foto."+avisoLuz;return}
+    kmEl.value=km;const atual=+v.km||0;
+    if(km<atual){kmEl.classList.add("faltando");msg.style.color="var(--bad)";msg.innerHTML=`A IA leu <b>${fmtK(km)}</b>, menor que o último registro (${fmtK(atual)}). Confira o número.`+avisoLuz}
+    else if(atual&&km-atual>7000||n.confianca==="baixa"){kmEl.classList.add("faltando");msg.style.color="var(--bad)";msg.innerHTML=`A IA leu <b>${fmtK(km)}</b>${atual?" (+"+fmtK(km-atual)+")":""}. Não tenho certeza, confira o número.`+avisoLuz}
+    else{msg.style.color="var(--ok)";msg.innerHTML=`✅ A IA leu <b>${fmtK(km)}</b>${atual?" (+"+fmtK(km-atual)+" desde a última)":""}. Confira e corrija se precisar.`+avisoLuz}
+  }catch(e){kmEl.classList.add("faltando");msg.style.color="var(--bad)";msg.textContent="⚠️ "+(e.message||e)+". Digite o km do painel."}
+  finally{btn.disabled=false}
+}
 function pillGeral(g){return g==="Ruim"?"p-bad":g==="Regular"?"p-warn":"p-ok"}
 let assetsNS;
 async function getAssets(){if(assetsNS!==undefined)return assetsNS;try{assetsNS=window.claude&&claude.use?await claude.use("assets"):null}catch(e){assetsNS=null}return assetsNS}
@@ -668,15 +715,21 @@ async function subirFoto(file){
   const c=await imgCanvas(file,420);return c?{url:c.toDataURL("image/jpeg",.55)}:null;
 }
 let vistTipo="motorista";
+let kmIA=null;
 function novaVistoria(tipo){
+  kmIA=null;
   vistTipo=tipo==="dono"?"dono":"motorista";
   if(vistTipo==="dono"){if(semVei())return;if(!motVid||!vei(motVid))motVid=S.veiculos[0].id}
   const v=vei(motVid);
   abrir(`<h2>${vistTipo==="dono"?"Vistoria do dono":"Vistoria · "+esc(v.placa)}</h2><div id="fvi">
    ${vistTipo==="dono"?`<label>Veículo</label><select onchange="motVid=this.value">${optsVei(motVid)}</select><p class="mut" style="margin:6px 0 0">Use na entrega do carro ao motorista. A IA compara as vistorias do motorista com esta.</p>`:""}
-   <div class="g2"><div><label>Km do painel</label><input name="km" type="number" inputmode="numeric" placeholder="${v.km||""}"></div><div><label>${vistTipo==="dono"?"Entregue para":"Motorista"}</label><input name="mot" value="${esc(v.motNome)}"></div></div>
-   <h2 style="font-size:15px;margin-top:16px">Fotos</h2>
-   ${FOTOS_VIST.map((f,i)=>`<label>${f}${f.startsWith("Painel")?" *":""}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
+   <label style="margin-top:12px">1º Foto do painel *</label>
+   <input type="file" accept="image/*" capture="environment" data-foto="${FOTOS_VIST.findIndex(f=>f.startsWith("Painel"))}" id="fotoPainel" style="display:none" onchange="lerKmPainel(this)">
+   <button type="button" class="btn sec" id="btnPainel" style="width:100%;border:1px dashed var(--pri)" onclick="$('#fotoPainel').click()">📷 Fotografar o painel · a IA lê o km</button>
+   <p id="kmMsg" class="mut" style="font-size:13px;margin:6px 0 0"></p>
+   <div class="g2"><div><label>Km do painel</label><input name="km" id="kmVist" type="number" inputmode="numeric" placeholder="${v.km||""}"></div><div><label>${vistTipo==="dono"?"Entregue para":"Motorista"}</label><input name="mot" value="${esc(v.motNome)}"></div></div>
+   <h2 style="font-size:15px;margin-top:16px">Outras fotos</h2>
+   ${FOTOS_VIST.map((f,i)=>f.startsWith("Painel")?"":`<label>${f}</label><input type="file" accept="image/*" capture="environment" data-foto="${i}">`).join("")}
    <h2 style="font-size:15px;margin-top:16px">Estado do carro</h2>
    ${ITENS_VIST.map((it,i)=>`<div class="row" style="margin-top:8px"><span>${it}</span><select data-item="${i}" style="width:130px"><option>Bom</option><option>Atenção</option><option>Ruim</option></select></div>`).join("")}
    <label style="margin-top:14px">Estado geral</label><select name="geral"><option>Bom</option><option>Regular</option><option>Ruim</option></select>
@@ -695,7 +748,10 @@ async function salvarVistoria(){
   const fotos=[];
   for(const i of inputs){if(!i.files[0])continue;btn.textContent="Enviando fotos "+(fotos.length+1)+"...";const f=await subirFoto(i.files[0]);if(f)fotos.push({tipo:FOTOS_VIST[i.dataset.foto],...f})}
   S.vistorias=S.vistorias||[];
-  S.vistorias.push({id:uid(),vid:v.id,tipo:vistTipo,data:hoje(),km,mot:o.mot,geral:o.geral,itens,obs:o.obs,fotos});
+  const luzes=kmIA&&kmIA.luzes&&kmIA.luzes.length?kmIA.luzes:[];
+  const obs=[o.obs,luzes.length?"Luz acesa no painel: "+luzes.join(", "):""].filter(Boolean).join(" · ");
+  S.vistorias.push({id:uid(),vid:v.id,tipo:vistTipo,data:hoje(),km,mot:o.mot,geral:o.geral,itens,obs,fotos,kmIA:kmIA?{km:kmIA.km,confianca:kmIA.confianca,luzes}:null});
+  if(luzes.length)S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:o.mot,desc:"Luz de alerta no painel (vistoria): "+luzes.join(", "),foto:"",resolvido:false});
   v.km=km;
   const ruins=Object.entries(itens).filter(([,s])=>s==="Ruim").map(([k])=>k);
   if(ruins.length||o.geral==="Ruim")S.ocorr.push({id:uid(),vid:v.id,data:hoje(),mot:o.mot,desc:"Vistoria: "+(ruins.length?ruins.join(", ")+" em estado ruim":"estado geral ruim")+(o.obs?" · "+o.obs:""),foto:"",resolvido:false});
@@ -710,6 +766,7 @@ function verVistoria(id){
   const base=x.tipo!=="dono"?baseDono(x):null;
   abrir(`<div class="row"><h2 style="margin:0">${esc(v?.placa||"-")} · ${fmtD(x.data)}</h2><span class="pill ${pillGeral(x.geral)}">${esc(x.geral)}</span></div>
    <p class="mut">Vistoria do ${tipoVist(x).toLowerCase()} · ${fmtK(x.km)} · ${esc(x.mot||"")}</p>
+   ${x.kmIA&&x.kmIA.km&&x.kmIA.km!==+x.km?`<div class="card" style="background:#fff3dc">⚠️ A IA leu <b>${fmtK(x.kmIA.km)}</b> no painel, mas foi salvo <b>${fmtK(x.km)}</b>. Confira a foto do painel.</div>`:""}
    ${x.ia?`<div class="card" style="background:#f7f9fc"><div class="row"><b>Comparação com a entrega</b><span class="pill ${pillIA(x.ia.nivel)}">${txtIA(x.ia.nivel)}</span></div><p style="margin:8px 0 0">${esc(x.ia.resumo)}</p>${(x.ia.diferencas||[]).map(d=>`<div class="mut" style="margin-top:6px">• <b>${esc(d.foto)}:</b> ${esc(d.descricao)}</div>`).join("")}<div class="mut" style="margin-top:8px">Comparado com a vistoria do dono de ${fmtD(x.ia.baseData)}</div></div>`:""}
    ${isDono&&x.tipo!=="dono"?(base?`<div class="acts" style="justify-content:flex-start"><button class="btn sm" id="btnIA" onclick="compararIA('${x.id}')">${x.ia?"Comparar de novo com IA":"Comparar com a entrega (IA)"}</button></div>`:`<p class="mut">Para a IA comparar, faça antes uma vistoria do dono neste carro (Controle › Vistorias).</p>`):""}
    ${Object.entries(x.itens||{}).map(([k,s])=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--ln)"><span>${esc(k)}</span><span class="pill ${s==="Ruim"?"p-bad":s==="Atenção"?"p-warn":"p-ok"}">${esc(s)}</span></div>`).join("")}
@@ -877,9 +934,10 @@ function addDias(d,n){const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);retu
 function calcParcelas(total,pct,n,primeira){const parte=Math.round((+total||0)*(+pct||0))/100;const base=Math.floor(parte*100/n)/100;return Array.from({length:n},(_,i)=>({n:i+1,venc:addDias(primeira,7*i),valor:i===n-1?r2(parte-base*(n-1)):base,pago:false,pagoEm:""}))}
 function parcelasAbertas(){const l=[];(S.servicos||[]).forEach(s=>(s.parcelas||[]).forEach(p=>{if(!p.pago)l.push({s,p})}));return l.sort((a,b)=>a.p.venc.localeCompare(b.p.venc))}
 function stParcela(p){if(p.pago)return{cls:"p-ok",t:"Pago "+fmtD(p.pagoEm)};const d=dias(p.venc);return d<0?{cls:"p-bad",t:"Atrasada"}:d===0?{cls:"p-warn",t:"Vence hoje"}:d<=3?{cls:"p-warn",t:"Vence "+fmtD(p.venc)}:{cls:"p-ok",t:fmtD(p.venc)}}
-let svcN=1;
-function novoServico(vid){
-  if(semVei())return;const v=vid?vei(vid):S.veiculos[0];svcN=1;
+let svcN=1,svcPedido=null;
+function novoServico(vid,pedidoId){
+  if(semVei())return;const v=vid&&vei(vid)||S.veiculos[0];svcN=1;svcPedido=pedidoId||null;
+  const ped=pedidoId?S.ocorr.find(x=>x.id===pedidoId):null;
   abrir(`<h2>Lançar manutenção</h2>
    <input type="file" id="notaArq" accept="image/*,application/pdf" style="display:none" onchange="lerNota(this.files[0]);this.value=''">
    <button type="button" class="btn sec" id="btnNota" style="width:100%;border:1px dashed var(--pri)" onclick="$('#notaArq').click()">📷 Ler nota fiscal (foto, PDF ou WhatsApp)</button>
@@ -889,7 +947,7 @@ function novoServico(vid){
    <div class="g2"><div><label>Mecânica</label><input name="mecanica" placeholder="Ex.: Tecnofrance"></div><div><label>Km do carro</label><input name="kmServ" type="number" inputmode="numeric" value="${v.km||""}"></div></div>
    <label>Serviço realizado <span class="mut" style="font-size:12px">· toque para escolher</span></label>
    <div id="chipsSvc" class="chips">${servicosComuns().map((n,i)=>`<button type="button" class="chip" data-i="${i}" onclick="toggleChip(this)">${esc(n)}</button>`).join("")}</div>
-   <textarea name="servico" rows="2" placeholder="Ou escreva aqui o que foi feito" style="margin-top:8px"></textarea>
+   <textarea name="servico" rows="2" placeholder="Ou escreva aqui o que foi feito" style="margin-top:8px">${ped?esc((ped.desc||"").replace(/^(URGENTE – carro parado|Manutenção solicitada): /,"").replace(/^\((mensagem de áudio|veja as fotos)\)$/,"")):""}</textarea>
    <div class="g2"><div><label>Valor total (R$)</label><input name="total" type="number" step="0.01" inputmode="decimal" oninput="prevParc()"></div><div><label>Parte do locatário (%)</label><input name="pct" type="number" value="50" oninput="prevParc()"></div></div>
    <label>Como o locatário vai pagar</label>
    <div class="mn-bts" style="grid-template-columns:repeat(4,1fr)">${[1,2,3,4].map(n=>`<button type="button" class="mn-bt ${n===1?"on":""}" data-n="${n}" onclick="svcN=${n};document.querySelectorAll('#fsv [data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===${n}));prevParc()"><b>${n===1?"À vista":n+"x"}</b><span class="mut" style="font-size:11px">${n===1?"7 dias":"semanal"}</span></button>`).join("")}</div>
@@ -930,6 +988,7 @@ function salvarServico(){
   const pct=+o.pct||0;const s={id:uid(),vid:o.vid,data:o.data||hoje(),locatario:o.locatario,mecanica:o.mecanica,servico:o.servico,total,pct,parcelas:pct>0?calcParcelas(total,pct,svcN,o.primeira||addDias(hoje(),7)):[]};
   S.servicos=S.servicos||[];S.servicos.push(s);
   if(o.gasto)S.gastos.push({id:uid(),vid:o.vid,data:s.data,cat:"Manutenção",desc:s.servico+(s.mecanica?" - "+s.mecanica:""),valor:total,servicoId:s.id});
+  if(svcPedido){const pd=S.ocorr.find(x=>x.id===svcPedido);if(pd){pd.resolvido=true;pd.servicoId=s.id}svcPedido=null}
   salvar();fechar();render();if(feitos.length)setTimeout(()=>toast("Plano atualizado: "+feitos.length+" troca"+(feitos.length>1?"s":"")+" registrada"+(feitos.length>1?"s":"")),1800);toast(s.parcelas.length?"Manutenção salva · "+s.parcelas.length+" cobrança"+(s.parcelas.length>1?"s":"")+" criada"+(s.parcelas.length>1?"s":""):"Manutenção salva");
 }
 function listaServicos(vid,compacto){
