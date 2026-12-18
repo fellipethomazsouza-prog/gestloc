@@ -73,6 +73,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--ln);border-
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .cli-rast{grid-column:1/-1;background:#1d2733;border-color:#1d2733;color:#fff;min-height:84px;flex-direction:row;gap:12px}
 .cli-rast b{font-size:16px}
+.cli-wz{background:#1f9d55;border-color:#1f9d55}
 .sair{border:0;background:rgba(255,255,255,.18);color:#fff;padding:6px 10px;border-radius:14px;font-size:13px;cursor:pointer;margin-left:8px}
 #login{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;
  background:radial-gradient(1200px 600px at 10% -10%,#2b8be0 0%,transparent 60%),radial-gradient(900px 500px at 110% 110%,#0a3d6e 0%,transparent 60%),linear-gradient(160deg,#0f5fa8,#082c50)}
@@ -222,7 +223,7 @@ function irInicio(){if($("#modal").classList.contains("on"))fechar();ir(perfil==
 $("#pDono").onclick=()=>{if(!isDono)return;perfil="dono";$("#pDono").classList.add("on");$("#pMot").classList.remove("on");ir("inicio")};
 $("#pMot").onclick=()=>{perfil="mot";$("#pMot").classList.add("on");$("#pDono").classList.remove("on");ir("motorista")};
 
-function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos,bugsTela}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
+function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos,bugsTela,whatsTela}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
 
 // ---------- Telas ----------
 function painel(){
@@ -267,6 +268,7 @@ function inicio(){
    ${b("veiculos","🚐","Veículos",S.veiculos.length+"","p-ok")}
    ${b("clientes","👤","Clientes",cli?cli+"":"","p-ok")}
    ${b("cobrancas","💲","Cobranças",cob?cob+" para ver":"",S.veiculos.some(v=>stAluguel(v)?.st==="vencido")||parcelasAbertas().some(x=>dias(x.p.venc)<0)?"p-bad":"p-warn")}
+   <button class="cli-btn cli-rast cli-wz" onclick="ir('whatsTela')"><i>💬</i><b>WhatsApp</b>${whatsNaoLidas()?`<span class="pill p-warn">${whatsNaoLidas()} nova${whatsNaoLidas()>1?"s":""}</span>`:""}</button>
    <button class="cli-btn cli-rast" onclick="ir('rastreador')"><i>📡</i><b>Rastreador / Bloqueio</b>${S.veiculos.filter(v=>v.bloqueado).length?`<span class="pill p-bad">${S.veiculos.filter(v=>v.bloqueado).length} bloqueado${S.veiculos.filter(v=>v.bloqueado).length>1?"s":""}</span>`:""}</button>
   </div>
   <div style="margin-top:14px;text-align:center;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn sec sm" onclick="config()">⚙️ Dados da empresa</button><button class="btn sec sm" onclick="ir('bugsTela')">🐞 Bugs reportados${(S.bugs||[]).filter(b=>!b.resolvido).length?" ("+(S.bugs||[]).filter(b=>!b.resolvido).length+")":""}</button></div>`;
@@ -683,6 +685,74 @@ function lancarKm(){const k=+document.querySelector("#fk [name=km]").value,v=vei
 function reduzir(file){return new Promise(r=>{if(!file)return r("");const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas"),m=480,s=Math.min(1,m/Math.max(im.width,im.height));c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);r(c.toDataURL("image/jpeg",.6))};im.onerror=()=>r("");im.src=fr.result};fr.readAsDataURL(file)})}
 async function relatar(){const o=form("fo");if(!o.desc)return toast("Descreva o problema");const foto=await reduzir($("#foto").files[0]);S.ocorr.push({id:uid(),vid:motVid,data:hoje(),mot:o.mot,desc:o.desc,foto,resolvido:false});salvar();render();toast("Enviado ao dono")}
 
+// ---------- WhatsApp (WAHA no servidor, via função "whats" do Supabase) ----------
+let WZ={st:null,msgs:[],chat:null,carregou:false,timer:null};
+async function whatsApi(body){
+  if(!SB||!sbLogado)throw Error("Entre com seu e-mail para usar o WhatsApp");
+  const r=await SB.functions.invoke("whats",{body});
+  if(r.error){let m=r.error.message;try{const x=await r.error.context.json();m=x.erro||m}catch(e){}throw Error(m)}
+  if(r.data&&r.data.erro)throw Error(r.data.erro);return r.data;
+}
+async function whatsCarregar(){
+  if(!SB||!sbLogado)return;
+  try{const {data,error}=await SB.from("whats_msgs").select("id,chat,telefone,nome,texto,de_mim,quando,lida").order("quando",{ascending:false}).limit(400);if(!error){WZ.msgs=data||[];WZ.carregou=true}}catch(e){}
+}
+function whatsNaoLidas(){return WZ.msgs.filter(m=>!m.de_mim&&!m.lida).length}
+function telDig(t){let d=String(t||"").replace(/\D/g,"");if(d.length>=10&&d.length<=11)d="55"+d;return d}
+function cliDoTel(tel){if(!tel)return null;const d=telDig(tel),sem9=x=>x.length===13?x.slice(0,4)+x.slice(5):x;return S.veiculos.find(v=>v.motWhats&&(telDig(v.motWhats)===d||sem9(telDig(v.motWhats))===sem9(d)))||null}
+function nomeChat(c){const v=cliDoTel(c.telefone);return v?(v.motNome||v.clienteUser||"Cliente")+" · "+v.placa:(c.nome||(c.telefone?"+"+c.telefone:"Contato"))}
+function whatsTela(){
+  if(!WZ.carregou&&!WZ._pedindo){WZ._pedindo=1;Promise.all([whatsCarregar(),whatsStatus(true)]).then(()=>{WZ._pedindo=0;if(tela==="whatsTela")render()})}
+  clearInterval(WZ.timer);WZ.timer=setInterval(async()=>{if(tela!=="whatsTela"){clearInterval(WZ.timer);return}const n=WZ.msgs.length;await whatsCarregar();if(WZ.msgs.length!==n&&!$("#modal").classList.contains("on"))render()},15000);
+  const st=WZ.st,on=st&&st.status==="WORKING";
+  let h=voltar("WhatsApp");
+  if(!SB||!sbLogado)return h+`<div class="card vazio">Entre com seu e-mail (botão Sair › entrar) para usar o WhatsApp.</div>`;
+  h+=`<div class="card"><div class="row"><div><b>${on?"✅ Conectado":st?"⚠️ Desconectado":"⏳ Verificando…"}</b><div class="mut">${on?(st.numero?"+"+esc(st.numero):"")+(st.nome?" · "+esc(st.nome):""):st&&st.erro?esc(st.erro):"Leia o QR code com o celular do número da locadora."}</div></div>
+   ${on?`<button class="btn sec sm" onclick="whatsDesconectar()">Desconectar</button>`:`<button class="btn sm" onclick="whatsConectar()">Conectar</button>`}</div></div>`;
+  h+=`<button class="btn sec" style="width:100%;margin:4px 0 10px" onclick="whatsNovo()">✉️ Nova mensagem para cliente</button>`;
+  const chats={};WZ.msgs.forEach(m=>{const c=chats[m.chat]||(chats[m.chat]={chat:m.chat,telefone:m.telefone,nome:m.nome,ult:m,nl:0});if(!c.nome&&m.nome)c.nome=m.nome;if(!c.telefone&&m.telefone)c.telefone=m.telefone;if(!m.de_mim&&!m.lida)c.nl++});
+  const l=Object.values(chats);
+  h+=`<h2>Conversas</h2>`+(l.length?l.map(c=>`<div class="card" style="cursor:pointer" onclick="whatsAbrir('${esc(c.chat)}')"><div class="row"><div style="min-width:0"><div class="big" style="font-size:15px">${esc(nomeChat(c))}</div><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.ult.de_mim?"Você: ":""}${esc(c.ult.texto||"")}</div></div><div style="text-align:right;flex:none"><div class="mut" style="font-size:12px">${fmtHora(c.ult.quando)}</div>${c.nl?`<span class="pill p-warn">${c.nl}</span>`:""}</div></div></div>`).join(""):`<div class="card vazio">Nenhuma conversa ainda. As mensagens dos clientes aparecem aqui.</div>`);
+  return h;
+}
+function fmtHora(q){if(!q)return"";const d=new Date(q),h=new Date();return d.toDateString()===h.toDateString()?d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})}
+async function whatsStatus(silencioso){try{WZ.st=await whatsApi({acao:"status"})}catch(e){WZ.st={status:"ERRO",erro:e.message}}if(!silencioso&&tela==="whatsTela")render()}
+async function whatsConectar(){
+  abrir(`<h2>Conectar WhatsApp</h2><div id="qrBox" style="text-align:center;min-height:260px"><p class="mut">⏳ Gerando o QR code…</p></div>
+   <p class="mut">No celular do número da locadora: WhatsApp › ⋮ (ou Configurações) › <b>Aparelhos conectados</b> › <b>Conectar aparelho</b> e aponte para o QR.</p>
+   <div class="acts"><button class="btn sec" onclick="clearTimeout(WZ.qrT);fechar()">Fechar</button></div>`);
+  const ciclo=async()=>{
+    if(!$("#qrBox"))return;
+    try{const r=await whatsApi({acao:"conectar"});const box=$("#qrBox");if(!box)return;
+      if(r.status==="WORKING"){fechar();toast("WhatsApp conectado ✅");await whatsStatus();return}
+      box.innerHTML=r.qr?`<img src="${r.qr}" style="width:260px;max-width:100%;image-rendering:pixelated">`:`<p class="mut">⏳ Preparando… aguarde.</p>`;
+    }catch(e){const box=$("#qrBox");if(box)box.innerHTML=`<p style="color:var(--bad)">⚠️ ${esc(e.message)}</p>`;return}
+    WZ.qrT=setTimeout(ciclo,12000);
+  };ciclo();
+}
+function whatsDesconectar(){abrir(`<h2>Desconectar o WhatsApp?</h2><p class="mut">O sistema para de enviar e receber mensagens até você ler o QR code de novo.</p><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="fechar();whatsApi({acao:'desconectar'}).then(()=>whatsStatus()).catch(e=>toast(e.message))">Desconectar</button></div>`)}
+async function whatsAbrir(chat){
+  WZ.chat=chat;const ms=WZ.msgs.filter(m=>m.chat===chat).slice().reverse();const c={telefone:(ms.find(m=>m.telefone)||{}).telefone,nome:(ms.find(m=>m.nome)||{}).nome};
+  abrir(`<h2>${esc(nomeChat(c))}</h2><div id="wzMsgs" style="max-height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px 0">${ms.map(m=>`<div style="align-self:${m.de_mim?"flex-end":"flex-start"};max-width:85%;background:${m.de_mim?"#dcf8c6":"#f1f3f5"};border-radius:12px;padding:8px 10px;white-space:pre-wrap;word-break:break-word">${esc(m.texto)}<div class="mut" style="font-size:11px;text-align:right">${fmtHora(m.quando)}</div></div>`).join("")}</div>
+   <textarea id="wzTxt" rows="2" placeholder="Escreva a resposta" style="margin-top:8px"></textarea>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Fechar</button><button class="btn" id="wzBtn" onclick="whatsEnviar('${esc(chat)}')">Enviar</button></div>`);
+  const box=$("#wzMsgs");box.scrollTop=box.scrollHeight;
+  const ids=ms.filter(m=>!m.de_mim&&!m.lida).map(m=>m.id);
+  if(ids.length){ms.forEach(m=>m.lida=true);try{await SB.from("whats_msgs").update({lida:true}).in("id",ids)}catch(e){}}
+}
+async function whatsEnviar(chat,tel){
+  const t=$("#wzTxt").value.trim();if(!t)return toast("Escreva a mensagem");
+  const b=$("#wzBtn");b.disabled=true;b.textContent="Enviando…";
+  try{const r=await whatsApi({acao:"enviar",chat:chat||"",telefone:tel||"",texto:t});await whatsCarregar();toast("Enviado ✅");whatsAbrir(r.chat||chat);if(tela==="whatsTela")render()}
+  catch(e){toast(e.message);b.disabled=false;b.textContent="Enviar"}
+}
+function whatsNovo(vid,texto){
+  const l=S.veiculos.filter(v=>v.motWhats);
+  if(!l.length)return abrir(`<h2>Nova mensagem</h2><p class="mut">Nenhum cliente tem WhatsApp cadastrado. Cadastre em Clientes.</p><div class="acts"><button class="btn" onclick="fechar()">Ok</button></div>`);
+  abrir(`<h2>Nova mensagem</h2><label>Para</label><select id="wzPara">${l.map(v=>`<option value="${v.id}" ${v.id===vid?"selected":""}>${esc(v.motNome||"Cliente")} · ${esc(v.placa)}</option>`).join("")}</select>
+   <label>Mensagem</label><textarea id="wzTxt" rows="4">${esc(texto||"")}</textarea>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="wzBtn" onclick="whatsEnviar('',vei($('#wzPara').value).motWhats)">Enviar</button></div>`);
+}
 // ---------- Vistoria ----------
 async function lerKmPainel(inp){
   const f=inp.files[0],msg=$("#kmMsg"),btn=$("#btnPainel"),kmEl=$("#kmVist");if(!f)return;
@@ -1017,7 +1087,7 @@ function blocoParcelas(){
 function parcelasCliente(l){const E=S.empresa||{};return `<h2 style="font-size:15px">Sua parte das manutenções</h2>`+l.map(({s,p})=>{const st=stParcela(p);const pix=E.pix?pixPayload(E.pix,E.nome||"LOCADORA",E.cidade||"BRASIL",p.valor,(vei(s.vid)?.placa||"")+"P"+p.n):"";return `<div class="card"><div class="row"><div><b>${fmtR(p.valor)}</b><div class="mut">${esc(s.servico)}${s.parcelas.length>1?" · "+p.n+"/"+s.parcelas.length:""}</div></div><span class="pill ${st.cls}">${st.t}</span></div>${pix?`<button class="btn sec sm" style="margin-top:8px" onclick="copiarTexto(${JSON.stringify(pix).replace(/"/g,"&quot;")})">Copiar PIX desta parcela</button>`:""}</div>`}).join("")}
 async function copiarTexto(t){try{await navigator.clipboard.writeText(t);toast("Código PIX copiado")}catch(e){toast("Não consegui copiar")}}
 // ---------- Reportar bug (mesmo modelo da Sofia) ----------
-const NOMES_TELA={inicio:"Início",painel:"Avisos",veiculos:"Veículos",manutencao:"Manutenção",documentos:"IPVA e licenciamento",multasTela:"Multas",financeiro:"Financeiro",vistoriasTela:"Vistorias",clientes:"Clientes",cobrancas:"Cobranças",rastreador:"Rastreador / Bloqueio",pedidos:"Pedidos dos clientes",motorista:"Área do cliente",bugsTela:"Bugs reportados",controle:"Controle",gastos:"Gastos"};
+const NOMES_TELA={inicio:"Início",painel:"Avisos",veiculos:"Veículos",manutencao:"Manutenção",documentos:"IPVA e licenciamento",multasTela:"Multas",financeiro:"Financeiro",vistoriasTela:"Vistorias",clientes:"Clientes",cobrancas:"Cobranças",rastreador:"Rastreador / Bloqueio",pedidos:"Pedidos dos clientes",motorista:"Área do cliente",bugsTela:"Bugs reportados",whatsTela:"WhatsApp",controle:"Controle",gastos:"Gastos"};
 let bug={};
 function carregarLib(src,teste){return new Promise((ok,erro)=>{if(teste())return ok();const s=document.createElement("script");s.src=src;s.onload=()=>ok();s.onerror=erro;document.head.appendChild(s)})}
 async function tirarPrint(){
@@ -1125,6 +1195,7 @@ async function aposLogin(email){
   try{localStorage.setItem("locagest",JSON.stringify(S))}catch(e){}
   if(pf.data.papel!==tipoLg)toast(pf.data.papel==="locadora"?"Entrando como Locadora":"Entrando como Cliente");
   entrar(pf.data.papel);
+  if(pf.data.papel==="locadora")whatsCarregar().then(()=>{if(whatsNaoLidas()&&tela==="inicio")render()});
 }
 $("#fLogin").addEventListener("submit",async e=>{
   e.preventDefault();
