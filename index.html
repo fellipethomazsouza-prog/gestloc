@@ -892,7 +892,7 @@ async function pretEnviar(){
   catch(e){toast(e.message);b.disabled=false;b.textContent="Enviar cadastro"}
 }
 // ---------- Lado da locadora ----------
-async function pretCarregar(){if(!SB||!sbLogado)return;const {data,error}=await SB.from("pretendentes").select("id,token,status,nome_convite,telefone,dados,arquivos,analise,config,criado,enviado_em").order("criado",{ascending:false}).limit(100);if(!error){PZ.lista=data||[];PZ.carregou=true}}
+async function pretCarregar(){if(!SB||!sbLogado)return;const {data,error}=await SB.from("pretendentes").select("*").order("criado",{ascending:false}).limit(100);if(!error){PZ.lista=data||[];PZ.carregou=true}}
 function corRisco(n){return n==="alto"?"var(--bad)":n==="medio"?"var(--warn)":"var(--ok)"}
 function txtRisco(n){return n==="alto"?"Risco alto":n==="medio"?"Risco médio":"Risco baixo"}
 function ponteiro(score,w){w=w||220;const a=(-90+Math.max(0,Math.min(100,score))*1.8)*Math.PI/180,cx=110,cy=110,r=82;
@@ -918,7 +918,9 @@ async function criarPretendente(){
   const o=form("fnp");if(String(o.tel).replace(/\D/g,"").length<10)return toast("Digite o WhatsApp com DDD");
   const b=$("#btnNp");b.disabled=true;
   const token=[...crypto.getRandomValues(new Uint8Array(18))].map(x=>x.toString(16).padStart(2,"0")).join("");
-  const {error}=await SB.from("pretendentes").insert({token,nome_convite:o.nome||null,telefone:o.tel,empresa:S.empresa.nome||"Locadora",criado_por:logUser,config:cfgPret()});
+  const novo={token,nome_convite:o.nome||null,telefone:o.tel,empresa:S.empresa.nome||"Locadora",criado_por:logUser,config:cfgPret()};
+  let {error}=await SB.from("pretendentes").insert(novo);
+  if(error&&/config/i.test(error.message)){delete novo.config;({error}=await SB.from("pretendentes").insert(novo))} // banco ainda sem a coluna config
   if(error){b.disabled=false;return toast("Não consegui criar: "+error.message)}
   const msg=`Olá${o.nome?" "+o.nome.split(" ")[0]:""}! Para alugar o carro com a ${S.empresa.nome||"locadora"}, preencha seu cadastro e anexe os documentos por este link:\n${linkPret(token)}`;
   let foi=false;if(WZ.st&&WZ.st.status==="WORKING"){try{await whatsApi({acao:"enviar",telefone:o.tel,texto:msg});foi=true;toast("Link enviado pelo WhatsApp ✅")}catch(e){}}
