@@ -361,7 +361,7 @@ function veiculos(){
   return voltar("Veículos")+`<h2>Frota <button class="btn sm" onclick="novoVeiculo()">+ Veículo</button></h2>`+
   (S.veiculos.length?S.veiculos.map(v=>{
     const sts=(v.plano||[]).map(p=>statusPlano(v,p).st);const pior=sts.includes("vencido")?"vencido":sts.includes("proximo")?"proximo":"ok";
-    return `<div class="card" onclick="verVeiculo('${v.id}')" style="cursor:pointer"><div class="row"><div><div class="big">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")}</div></div><span class="pill ${nivel(pior)}">${pior==="vencido"?"Vencido":pior==="proximo"?"Atenção":"Em dia"}</span></div></div>`}).join("")
+    return `<div class="card" onclick="detVeiAberto=false;verVeiculo('${v.id}')" style="cursor:pointer"><div class="row"><div style="display:flex;gap:10px;align-items:center">${v.foto?`<img src="${v.foto}" style="width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none">`:`<span style="width:48px;height:48px;border-radius:10px;background:#eef3f8;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none">🚗</span>`}<div><div class="big">${esc(v.placa)} · ${esc(v.modelo)}</div><div class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")}</div></div></div><span class="pill ${nivel(pior)}">${pior==="vencido"?"Vencido":pior==="proximo"?"Atenção":"Em dia"}</span></div></div>`}).join("")
   :`<div class="card vazio">Nenhum veículo cadastrado.</div>`);
 }
 
@@ -370,7 +370,7 @@ function novoVeiculo(id){
   abrir(`<h2>${id?"Editar":"Novo"} veículo</h2><div id="fv">
    <div class="g2"><div><label>Placa</label><input name="placa" value="${esc(v.placa)}" placeholder="ABC1D23"></div><div><label>Renavam</label><input name="renavam" inputmode="numeric" maxlength="11" value="${esc(v.renavam)}" placeholder="11 números"></div></div>
    <div class="g2"><div><label>Modelo</label><input name="modelo" value="${esc(v.modelo)}" placeholder="Peugeot Expert 1.6 HDi"></div><div><label>Ano</label><input name="ano" value="${esc(v.ano)}"></div></div>
-   <label>Km atual</label><input name="km" type="number" value="${esc(v.km)}">
+   <div class="g2"><div><label>Km atual</label><input name="km" type="number" value="${esc(v.km)}"></div><div><label>Data de aquisição</label><input name="aquisicao" type="date" value="${esc(v.aquisicao)}"></div></div>
    <div class="g2"><div><label>Cliente / motorista</label><input name="motNome" value="${esc(v.motNome)}"></div><div><label>WhatsApp do cliente</label><input name="motWhats" value="${esc(v.motWhats)}" placeholder="48 99999-9999"></div></div>
    <label>E-mail de acesso do cliente</label><input name="clienteUser" type="email" value="${esc(v.clienteUser)}" autocapitalize="none" placeholder="Ex.: cliente@gmail.com">
    <div class="g2"><div><label>Valor do aluguel (R$)</label><input name="aluguel" type="number" step="0.01" value="${esc(v.aluguel)}"></div><div><label>Cobrança</label><select name="cobranca">${["Semanal","Quinzenal","Mensal"].map(c=>`<option ${v.cobranca===c?"selected":""}>${c}</option>`).join("")}</select></div></div>
@@ -388,10 +388,41 @@ function salvarVeiculo(id){
 function excluirVeiculo(id){abrir(`<h2>Excluir veículo?</h2><p class="mut">O histórico dele também será apagado.</p><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="confExcluir('${id}')">Excluir</button></div>`)}
 function confExcluir(id){S.veiculos=S.veiculos.filter(v=>v.id!==id);["manut","gastos","docs","multas","ocorr","vistorias"].forEach(k=>S[k]=S[k].filter(x=>x.vid!==id));salvar();fechar();ir("veiculos")}
 
+let detVeiAberto=false;
+function finVeiculo(id){
+  const rec=(S.pagamentos||[]).filter(p=>p.vid===id&&p.status==="confirmado").reduce((s,p)=>s+(+p.valor||0),0)+(S.servicos||[]).filter(x=>x.vid===id).reduce((s,x)=>s+(x.parcelas||[]).filter(p=>p.pago).reduce((a,p)=>a+(+p.valor||0),0),0);
+  const des=(S.gastos||[]).filter(g=>g.vid===id).reduce((s,g)=>s+(+g.valor||0),0);
+  return{rec,des,luc:rec-des};
+}
+async function fotoVeiculo(id,f){if(!f)return;const c=await imgCanvas(f,480);if(!c)return toast("Não consegui ler a foto");vei(id).foto=c.toDataURL("image/jpeg",.7);salvar();verVeiculo(id);render()}
 function verVeiculo(id){
-  const v=vei(id);
-  abrir(`<div class="row"><h2 style="margin:0">${esc(v.placa)} · ${esc(v.modelo)}</h2><button class="btn sec sm" onclick="novoVeiculo('${id}')">Editar</button></div>
-   <p class="mut">${fmtK(v.km)} · ${esc(v.motNome||"sem motorista")} · ${v.renavam?"Renavam "+esc(v.renavam):`<span style="color:var(--warn)">sem Renavam</span>`} · ${ultimaVist(id)?"vistoria "+fmtD(ultimaVist(id).data):"sem vistoria"}</p>
+  const v=vei(id),uv=ultimaVist(id),fin=finVeiculo(id);
+  const prox=(v.plano||[]).map(p=>({p,s:statusPlano(v,p)})).filter(x=>x.s.st!=="semdado").sort((a,b)=>({vencido:0,proximo:1,ok:2}[a.s.st]-{vencido:0,proximo:1,ok:2}[b.s.st])||((a.s.faltaKm??a.s.faltaD*50??1e9)-(b.s.faltaKm??b.s.faltaD*50??1e9))).slice(0,3);
+  const docs=(S.docs||[]).filter(d=>d.vid===id&&!d.pago).sort((a,b)=>(a.venc||"").localeCompare(b.venc||""));
+  const ipva=docs.find(d=>/ipva/i.test(d.tipo)),lic=docs.find(d=>/licenc/i.test(d.tipo));
+  const mult=(S.multas||[]).filter(m=>m.vid===id&&!m.pago),multV=mult.reduce((s,m)=>s+(+m.valor||0),0);
+  const linha=(rot,val,cls)=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--ln)"><span class="mut">${rot}</span><span${cls?` class="pill ${cls}"`:` style="font-weight:600;text-align:right"`}>${val}</span></div>`;
+  const docTxt=d=>d?fmtD(d.venc):"—",docCls=d=>d?nivel(statusData(d.venc,d.pago)):"";
+  abrir(`<div style="display:flex;gap:12px;align-items:flex-start">
+    <label style="flex:none;width:96px;height:96px;border-radius:14px;overflow:hidden;background:#eef3f8;display:flex;align-items:center;justify-content:center;cursor:pointer;border:1px solid var(--ln);position:relative" title="Trocar foto">
+     ${v.foto?`<img src="${v.foto}" style="width:100%;height:100%;object-fit:cover">`:`<span style="font-size:40px">🚗</span><span style="position:absolute;bottom:4px;font-size:10px;color:var(--mut)">+ foto</span>`}
+     <input type="file" accept="image/*" style="display:none" onchange="fotoVeiculo('${id}',this.files[0])"></label>
+    <div style="flex:1;min-width:0"><div class="row"><h2 style="margin:0;font-size:18px">${esc(v.placa)}</h2><button class="btn sec sm" onclick="novoVeiculo('${id}')">Editar</button></div>
+     <div class="big" style="font-size:15px;margin-top:2px">${esc(v.modelo)}${v.ano?" · "+esc(v.ano):""}</div>
+     <div class="mut">${fmtK(v.km)}${v.renavam?" · Renavam "+esc(v.renavam):""}</div></div></div>
+   <div class="card" style="margin-top:12px;padding:6px 14px">
+    ${linha("Data de aquisição",v.aquisicao?fmtD(v.aquisicao):"—")}
+    ${linha("Locatário atual",esc(v.motNome||"Sem locatário"))}
+    ${linha("Última vistoria",uv?fmtD(uv.data)+(uv.tipo==="dono"?" (dono)":""):"Nenhuma",uv&&!vistAtrasada(id)?"p-ok":"p-warn")}
+    ${linha("IPVA",docTxt(ipva),docCls(ipva))}
+    ${linha("Licenciamento",docTxt(lic),docCls(lic))}
+    ${linha("Multas em aberto",mult.length?mult.length+" · "+fmtR(multV):"Nenhuma",mult.length?"p-bad":"p-ok")}
+   </div>
+   <h2 style="font-size:15px;margin-top:14px">Próximas manutenções</h2>
+   ${prox.length?prox.map(({p,s})=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--ln)"><span>${esc(p.nome)}</span><span class="pill ${nivel(s.st)}">${s.faltaKm!=null?(s.faltaKm<=0?"passou "+fmtK(-s.faltaKm):"faltam "+fmtK(s.faltaKm)):fmtD(s.dataProx)}</span></div>`).join(""):`<p class="mut">Nenhuma manutenção com km ou data registrada.</p>`}
+   <div class="resumo" style="margin-top:14px"><div class="card"><b style="font-size:15px;line-height:26px;color:var(--ok)">${fmtR(fin.rec)}</b><span class="mut">Receita</span></div><div class="card"><b style="font-size:15px;line-height:26px;color:var(--bad)">${fmtR(fin.des)}</b><span class="mut">Despesa</span></div><div class="card"><b style="font-size:15px;line-height:26px;color:${fin.luc<0?"var(--bad)":"var(--ok)"}">${fmtR(fin.luc)}</b><span class="mut">Lucro</span></div></div>
+   <p class="mut" style="font-size:12px;margin-top:-4px">Receita = aluguéis confirmados + parte paga pelo locatário. Despesa = gastos lançados neste carro.</p>
+   <details style="margin-top:8px" ${detVeiAberto?"open":""} ontoggle="detVeiAberto=this.open"><summary style="cursor:pointer;font-weight:600;padding:8px 0">Mais detalhes do carro</summary>
    <div class="card"><div class="row"><div><div class="big" style="font-size:15px">📄 Contrato</div><div class="mut">${v.contrato?esc(v.contrato.nome||"Anexado"):"Nenhum contrato anexado"}</div></div>${v.contrato?`<a class="btn sec sm" style="text-decoration:none" href="${esc(v.contrato.url)}" target="_blank">Abrir</a>`:""}</div>
     <div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input type="file" id="arqContrato" accept="application/pdf,image/*" style="flex:1"><button class="btn sm" id="btnCt" onclick="anexarContrato('${id}')">${v.contrato?"Trocar":"Anexar"}</button></div></div>
    <div class="row" style="margin-top:12px"><h2 style="font-size:15px;margin:0">Serviços e parte do locatário</h2><button class="btn sm" onclick="novoServico('${id}')">+ Lançar</button></div>${listaServicos(id,true)}
@@ -403,6 +434,7 @@ function verVeiculo(id){
      return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(p.nome)}</div><div class="mut">${s.st==="semdado"?"Informe a última troca":`Próxima: ${s.kmProx!=null?fmtK(s.kmProx):""}${s.kmProx!=null&&s.dataProx?" ou ":""}${s.dataProx?fmtD(s.dataProx):""}`}</div></div>
       <button class="btn sec sm" onclick="registrar('${id}','${p.id}')">Feito</button></div>${s.st!=="semdado"?`<div class="bar"><div style="width:${pct}%;background:${cor}"></div></div>`:""}</div>`}).join("")}
    <button class="btn sec sm" onclick="novoItemPlano('${id}')">+ Item no plano</button>
+   </details>
    <div class="acts"><button class="btn" onclick="fechar()">Fechar</button></div>`);
 }
 async function anexarContrato(id){
