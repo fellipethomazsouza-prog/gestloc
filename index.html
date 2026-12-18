@@ -166,7 +166,7 @@ function statusPlano(v,p){
   let faltaKm=kmProx!=null?kmProx-(+v.km||0):null, faltaD=dataProx?dias(dataProx):null;
   let st="ok";
   if((faltaKm!=null&&faltaKm<=0)||(faltaD!=null&&faltaD<=0))st="vencido";
-  else if((faltaKm!=null&&faltaKm<=1000)||(faltaD!=null&&faltaD<=30))st="proximo";
+  else if((faltaKm!=null&&faltaKm<=avisoKm())||(faltaD!=null&&faltaD<=avisoDias()))st="proximo";
   if(kmProx==null&&!dataProx)st="semdado";
   return{st,kmProx,dataProx,faltaKm,faltaD};
 }
@@ -274,7 +274,7 @@ function manutencao(){
   const todas=proximasManut(1e6),venc=todas.filter(x=>x.s.st==="vencido"),prox=todas.filter(x=>x.s.st!=="vencido").slice(0,3);
   const so=S.ocorr.filter(o=>!o.resolvido),nh=(S.manut||[]).length;
   const bt=(k,ic,t,n,cls)=>`<button class="mn-bt ${abaManut===k?"on":""}" onclick="abaManut='${k}';render()"><i>${ic}</i><b>${t}</b>${n!=null?`<span class="pill ${cls}">${n}</span>`:""}</button>`;
-  let h=voltar("Manutenção")+`<button class="btn" style="width:100%;margin-bottom:10px" onclick="novoServico()">+ Lançar manutenção</button><div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
+  let h=voltar("Manutenção")+`<button class="btn" style="width:100%;margin-bottom:10px" onclick="novoServico()">+ Lançar manutenção</button><button class="btn sec" style="width:100%;margin:-2px 0 10px" onclick="configManut()">⚙️ Configurar manutenção</button><div class="mn-bts">${bt("proximas","📅","Próximas",prox.length,"p-ok")}${bt("vencidas","⚠️","Vencidas",venc.length,venc.length?"p-bad":"p-ok")}${bt("historico","🗂️","Histórico",nh,"p-ok")}</div>`;
   if(abaManut==="proximas")h+=`<h2>Próximas manutenções</h2>`+(prox.length?prox.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção com data ou km registrada ainda.</div>`);
   if(abaManut==="vencidas")h+=`<h2>Manutenções vencidas</h2>`+(venc.length?venc.map(cardManut).join(""):`<div class="card vazio">Nenhuma manutenção vencida ✅</div>`);
   if(abaManut==="historico")h+=listaServicos(null)+bloco("manut");
@@ -382,7 +382,7 @@ function salvarVeiculo(id){
   o.placa=o.placa.toUpperCase();o.km=+o.km||0;o.aluguel=+o.aluguel||0;o.clienteUser=(o.clienteUser||"").toLowerCase();o.renavam=(o.renavam||"").replace(/\D/g,"");
   if(o.renavam&&o.renavam.length<9)return toast("Renavam incompleto");
   if(o.renavam)o.renavam=o.renavam.padStart(11,"0");
-  if(id)Object.assign(vei(id),o);else S.veiculos.push(Object.assign({id:uid(),plano:PLANO_PADRAO.map(p=>({...p,id:uid(),ultKm:"",ultData:""}))},o));
+  if(id)Object.assign(vei(id),o);else S.veiculos.push(Object.assign({id:uid(),plano:planoPadrao().map(p=>({nome:p.nome,km:+p.km||0,meses:+p.meses||0,id:uid(),ultKm:"",ultData:""}))},o));
   liberarAcesso(o.clienteUser,o.motNome);salvar();fechar();render();toast("Veículo salvo");
 }
 function excluirVeiculo(id){abrir(`<h2>Excluir veículo?</h2><p class="mut">O histórico dele também será apagado.</p><div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="confExcluir('${id}')">Excluir</button></div>`)}
@@ -766,6 +766,39 @@ function salvarConfig(){const o=form("fe");if(o.pix&&!o.pix.includes("@")&&!/[a-
 
 
 
+
+// ---------- Configurar manutenção (prazos de troca) ----------
+const PLANO_BASE=[{nome:"Troca de óleo e filtro",km:10000,meses:12},{nome:"Filtro de combustível",km:30000,meses:0},{nome:"Correia dentada (kit)",km:50000,meses:0},{nome:"Correia do alternador",km:50000,meses:0},{nome:"Jogo de velas",km:50000,meses:0},{nome:"Limpeza do cárter e pescador",km:50000,meses:0},{nome:"Filtro de ar",km:20000,meses:24},{nome:"Filtro de cabine",km:15000,meses:12},{nome:"Fluido de freio",km:0,meses:24},{nome:"Pastilhas de freio (revisar)",km:20000,meses:12},{nome:"Rodízio de pneus",km:10000,meses:0}];
+function planoPadrao(){return (S.cfgManut&&S.cfgManut.itens&&S.cfgManut.itens.length)?S.cfgManut.itens:PLANO_BASE}
+function avisoKm(){return +(S.cfgManut&&S.cfgManut.avisoKm)||1000}
+function avisoDias(){return +(S.cfgManut&&S.cfgManut.avisoDias)||30}
+let cfgRascunho=[];
+function configManut(){cfgRascunho=planoPadrao().map(p=>({...p}));desenharCfg()}
+function linhaCfg(p,i){return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row"><input value="${esc(p.nome)}" placeholder="Componente" oninput="cfgRascunho[${i}].nome=this.value" style="flex:1"><button class="btn del" title="Remover" onclick="cfgRascunho.splice(${i},1);desenharCfg()">🗑</button></div>
+  <div class="g2" style="margin-top:6px"><div><label style="margin-top:0">Trocar a cada (km)</label><input type="number" inputmode="numeric" value="${p.km||""}" placeholder="—" oninput="cfgRascunho[${i}].km=+this.value||0"></div><div><label style="margin-top:0">ou a cada (meses)</label><input type="number" inputmode="numeric" value="${p.meses||""}" placeholder="—" oninput="cfgRascunho[${i}].meses=+this.value||0"></div></div></div>`}
+function desenharCfg(){
+  abrir(`<h2>Configurar manutenção <button class="info" onclick="info('Aqui ficam os prazos de troca de cada componente. Vence pelo que chegar primeiro: km ou meses. Deixe em branco o que não usar. Ao salvar, os carros que usam o prazo padrão são atualizados; carros com prazo próprio (ex.: velas do HB20) continuam como estão.')">!</button></h2>
+   <div id="cfgLista">${cfgRascunho.map(linhaCfg).join("")}</div>
+   <button class="btn sec" style="width:100%" onclick="cfgRascunho.push({nome:'',km:0,meses:0});desenharCfg();setTimeout(()=>{const l=document.querySelectorAll('#cfgLista input');l[l.length-3]&&l[l.length-3].focus()},50)">+ Componente</button>
+   <h2 style="font-size:15px;margin-top:16px">Quando avisar</h2>
+   <div class="g2"><div><label>Faltando (km)</label><input id="cfgAvKm" type="number" value="${avisoKm()}"></div><div><label>Faltando (dias)</label><input id="cfgAvD" type="number" value="${avisoDias()}"></div></div>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" onclick="salvarCfgManut()">Salvar</button></div>`);
+}
+function salvarCfgManut(){
+  const novos=cfgRascunho.map(p=>({nome:(p.nome||"").trim(),km:+p.km||0,meses:+p.meses||0})).filter(p=>p.nome);
+  if(novos.some(p=>!p.km&&!p.meses))return toast("Informe km ou meses em todos os componentes");
+  const nomes=novos.map(p=>p.nome.toLowerCase());if(new Set(nomes).size!==nomes.length)return toast("Há componentes com o mesmo nome");
+  const antigos=planoPadrao();const ant=n=>antigos.find(a=>a.nome.toLowerCase()===n.toLowerCase());
+  let mud=0;
+  S.veiculos.forEach(v=>{v.plano=v.plano||[];
+    novos.forEach(n=>{const it=v.plano.find(x=>x.nome.toLowerCase()===n.nome.toLowerCase());const a=ant(n.nome);
+      if(!it){if(!a){v.plano.push({id:uid(),nome:n.nome,km:n.km,meses:n.meses,ultKm:"",ultData:""});mud++}}
+      else if(!a||((+it.km||0)===(+a.km||0)&&(+it.meses||0)===(+a.meses||0))){if(it.km!==n.km||it.meses!==n.meses){it.km=n.km;it.meses=n.meses;mud++}}});
+    antigos.forEach(a=>{if(!novos.some(n=>n.nome.toLowerCase()===a.nome.toLowerCase())){const i=v.plano.findIndex(x=>x.nome.toLowerCase()===a.nome.toLowerCase()&&!x.ultKm&&!x.ultData);if(i>=0){v.plano.splice(i,1);mud++}}});
+  });
+  S.cfgManut={itens:novos,avisoKm:+$("#cfgAvKm").value||1000,avisoDias:+$("#cfgAvD").value||30};
+  salvar();fechar();render();toast("Prazos salvos"+(mud?" · "+S.veiculos.length+" carros atualizados":""));
+}
 // ---------- Manutenção com parte do locatário (50%) ----------
 const r2=x=>Math.round((+x||0)*100)/100;
 function addDias(d,n){const x=new Date(d+"T12:00");x.setDate(x.getDate()+n);return iso(x)}
