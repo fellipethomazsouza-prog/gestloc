@@ -1287,6 +1287,7 @@ function itemPlanoDe(v,nome){const n=nome.toLowerCase();return (v.plano||[]).fin
 function salvarServico(){
   const o=form("fsv");const total=r2(o.total);
   if(!o.servico)return toast("Descreva o serviço");if(!total)return toast("Informe o valor total");
+  if(+o.kmServ<0)return toast("A km do carro não pode ser negativa");
   const vS=vei(o.vid),kmS=+o.kmServ||0,feitos=[];
   [...document.querySelectorAll("#chipsSvc .chip.on")].forEach(c=>{const it=itemPlanoDe(vS,c.textContent);if(it&&kmS){it.ultKm=kmS;it.ultData=o.data||hoje();S.manut.push({id:uid(),vid:o.vid,item:it.nome,km:kmS,data:o.data||hoje(),valor:0,oficina:o.mecanica||"",obs:"Lançado com o serviço"});feitos.push(it.nome)}});
   if(kmS>(+vS.km||0))vS.km=kmS;
@@ -1457,6 +1458,10 @@ $("#fLogin").addEventListener("submit",async e=>{
 if(PRET)render();
 (async()=>{if(!SB||PRET)return;try{const r=await SB.auth.getSession();if(r.data&&r.data.session)await aposLogin(r.data.session.user.email)}catch(e){}})();
 document.addEventListener("visibilitychange",async()=>{if(document.visibilityState!=="visible"||!sbLogado||sbPendente||$("#modal").classList.contains("on"))return;try{const d=await lerNuvem();if(d&&d.veiculos){S=Object.assign(S,d);render()}}catch(e){}});
+// Campos numéricos: a rodinha do mouse não muda mais o valor, e não aceitam número negativo (bug 18/12: km "-4")
+document.addEventListener("wheel",e=>{const t=e.target;if(t&&t.type==="number"&&t===document.activeElement)t.blur()},{passive:true});
+document.addEventListener("input",e=>{const t=e.target;if(t&&t.type==="number"&&!t.dataset.neg&&String(t.value).startsWith("-"))t.value=String(t.value).replace(/^-+/,"")});
+document.addEventListener("keydown",e=>{const t=e.target;if(t&&t.type==="number"&&!t.dataset.neg&&(e.key==="-"||(e.key==="ArrowDown"&&!(+t.value>0))))e.preventDefault()});
 function liberarAcesso(email,nome){if(!SB||!sbLogado||!isDono||!email||!email.includes("@"))return;SB.from("perfis").upsert({email:email.toLowerCase(),papel:"cliente",usuario:nome||""},{onConflict:"email",ignoreDuplicates:true}).then(r=>{if(r.error)toast("Não consegui liberar o acesso de "+email)})}
 (async()=>{try{
   if(!window.claude||!claude.use)return;
