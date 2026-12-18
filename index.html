@@ -147,6 +147,8 @@ const PLANO_PADRAO=[
 const uid=()=>Math.random().toString(36).slice(2,10);
 const hoje=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const iso=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+// link de cadastro do pretendente (formulário público, sem login)
+const PRET=(location.search.match(/[?&]pretendente=([A-Za-z0-9]{16,64})/)||[])[1]||null;
 let S={empresa:{nome:"",whats:""},veiculos:[],manut:[],gastos:[],docs:[],multas:[],ocorr:[],vistorias:[],pagamentos:[],bloqueios:[],bugs:[],servicos:[]};
 const ITENS_VIST=["Pneus","Lataria","Faróis e lanternas","Vidros e retrovisores","Limpeza externa","Limpeza interna","Nível de óleo","Água do radiador"];
 let isDono=true;
@@ -251,7 +253,7 @@ function irInicio(){if($("#modal").classList.contains("on"))fechar();ir(perfil==
 $("#pDono").onclick=()=>{if(!isDono)return;perfil="dono";$("#pDono").classList.add("on");$("#pMot").classList.remove("on");ir("inicio")};
 $("#pMot").onclick=()=>{perfil="mot";$("#pMot").classList.add("on");$("#pDono").classList.remove("on");ir("motorista")};
 
-function render(){nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos,bugsTela,whatsTela}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
+function render(){if(PRET)return pretRender();nav();const f={inicio,painel,veiculos,controle,gastos,motorista,manutencao,documentos,multasTela,financeiro,vistoriasTela,clientes,cobrancas,rastreador,pedidos,bugsTela,whatsTela}[tela]||inicio;$("#app").innerHTML=f()+`<div class="status" id="st">${nuvem}</div>`}
 
 // ---------- Telas ----------
 function painel(){
@@ -329,7 +331,7 @@ function financeiro(){
 }
 function clientes(){
   const l=S.veiculos.filter(v=>v.motNome||v.clienteUser);
-  return voltar("Clientes")+`<div class="row" style="margin:6px 0 10px"><span class="mut">${l.length} cliente${l.length===1?"":"s"}</span><button class="btn sm" onclick="novoCliente()">+ Cliente</button></div>`+
+  return voltar("Clientes")+blocoPretendentes()+`<h2 style="margin-top:18px">Clientes ativos</h2><div class="row" style="margin:6px 0 10px"><span class="mut">${l.length} cliente${l.length===1?"":"s"}</span><button class="btn sm" onclick="novoCliente()">+ Cliente</button></div>`+
   (l.length?l.map(v=>{const s=stAluguel(v);return `<div class="card"><div class="row"><div><div class="big" style="font-size:15px">${esc(v.motNome||v.clienteUser)}</div><div class="mut">${esc(v.placa)} · ${esc(v.modelo)}${v.aluguel?" · "+fmtR(v.aluguel)+" "+esc((v.cobranca||"").toLowerCase()):""}</div>${v.clienteUser?`<div class="mut">Acesso: ${esc(v.clienteUser)}</div>`:""}</div>${s?`<span class="pill ${nivel(s.st)}">${s.st==="vencido"?"Atrasado":s.st==="proximo"?"Atenção":"Em dia"}</span>`:""}</div>
    <div class="acts" style="margin-top:8px">${v.motWhats?`<a class="btn wa sm" target="_blank" href="${linkWa(v.motWhats,"Olá "+(v.motNome||"").split(" ")[0]+"!")}">WhatsApp</a>`:""}<button class="btn sec sm" onclick="novoCliente('${v.id}')">Editar</button></div></div>`}).join(""):`<div class="card vazio">Nenhum cliente ainda. Toque em "+ Cliente" para ligar um cliente a um veículo.</div>`);
 }
@@ -786,6 +788,130 @@ function whatsNovo(vid,texto){
    <label>Mensagem</label><textarea id="wzTxt" rows="4">${esc(texto||"")}</textarea>
    <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn" id="wzBtn" onclick="whatsEnviar('',vei($('#wzPara').value).motWhats)">Enviar</button></div>`);
 }
+
+// ================= Pretendentes à locação (análise de risco) =================
+const DOCS_PRET=[
+ {k:"cnh",t:"CNH",d:"Foto da frente e do verso, ou o PDF da CNH digital.",ob:1},
+ {k:"comprovante",t:"Comprovante de residência",d:"Conta de luz, água ou internet dos últimos 3 meses.",ob:1},
+ {k:"antecedentes",t:"Certidão de antecedentes criminais",d:"Grátis no site da Polícia Federal.",l:"https://www.gov.br/pt-br/servicos/emitir-certidao-de-antecedentes-criminais"},
+ {k:"certidao_tj",t:"Certidão de processos (Tribunal de Justiça)",d:"Cível e criminal, grátis no site do Tribunal do seu estado (em SC, com login gov.br).",l:"https://www.tjsc.jus.br/web/judicial/certidoes"},
+ {k:"pontos_cnh",t:"Pontuação da CNH",d:"Print da tela de pontos no app Carteira Digital de Trânsito."},
+ {k:"serasa",t:"Consulta do CPF no Serasa",d:"Print do seu score e pendências no app ou site do Serasa (consulta grátis)."},
+];
+let PZ={lista:[],carregou:false},pretInfo=null,pretEnviado={};
+async function pretApi(body){
+  const r=await SB.functions.invoke("pretendente",{body});
+  if(r.error){let m=r.error.message;try{const x=await r.error.context.json();m=x.erro||m}catch(e){}throw Error(m)}
+  if(r.data&&r.data.erro)throw Error(r.data.erro);return r.data;
+}
+// ---------- Tela pública (pretendente, sem login) ----------
+function pretRender(){
+  $("#login").classList.add("off");$("#nav").innerHTML="";document.querySelector("header>div:last-child").style.display="none";
+  const a=$("#app");
+  if(!pretInfo){a.innerHTML=`<div class="card vazio">⏳ Carregando…</div>`;
+    if(!pretRender._pedindo){pretRender._pedindo=1;setTimeout(()=>{ // espera o script todo carregar (SB)
+      if(!SB){a.innerHTML=`<div class="card vazio">Sem conexão. Verifique a internet e abra o link de novo.</div>`;return}
+      pretApi({acao:"ver",token:PRET}).then(r=>{pretInfo=r;(r.enviados||[]).forEach(k=>pretEnviado[k]=1);pretRender()}).catch(e=>{a.innerHTML=`<div class="card vazio">⚠️ ${esc(e.message)}</div>`})},0)}
+    return}
+  if(pretInfo.status!=="convite"){a.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:42px">✅</div><b>Cadastro recebido!</b><p class="mut">A ${esc(pretInfo.empresa||"locadora")} vai analisar e entrar em contato pelo WhatsApp.</p></div>`;return}
+  a.innerHTML=`<div class="card cli-top"><div class="mut">${esc(pretInfo.empresa||"Locadora")}</div><div class="big" style="font-size:19px">Cadastro para alugar um carro</div><div class="mut">Olá${pretInfo.nome?" "+esc(pretInfo.nome.split(" ")[0]):""}! Preencha seus dados e anexe os documentos. Leva uns 10 minutos.</div></div>
+  <div class="card" id="fpr">
+   <h2 style="font-size:16px;margin-top:0">Seus dados</h2>
+   <label>Nome completo *</label><input name="nome" value="${esc(pretInfo.nome||"")}" autocomplete="name">
+   <div class="g2"><div><label>CPF *</label><input name="cpf" inputmode="numeric" placeholder="000.000.000-00"></div><div><label>Nascimento *</label><input name="nascimento" type="date"></div></div>
+   <div class="g2"><div><label>WhatsApp *</label><input name="whatsapp" inputmode="tel" placeholder="48 99999-9999"></div><div><label>E-mail</label><input name="email" type="email" autocapitalize="none"></div></div>
+   <label>Endereço (rua, número, bairro, cidade)</label><input name="endereco">
+   <label>Trabalha com aplicativo?</label><select name="app"><option value="">Não</option><option>Uber</option><option>99</option><option>Uber e 99</option><option>Outro</option></select>
+   <h2 style="font-size:16px">CNH</h2>
+   <div class="g2"><div><label>Número da CNH *</label><input name="cnh_numero" inputmode="numeric"></div><div><label>Categoria</label><input name="cnh_categoria" placeholder="B"></div></div>
+   <label>Validade da CNH</label><input name="cnh_validade" type="date">
+   <h2 style="font-size:16px">Documentos</h2>
+   <p class="mut" style="margin-top:0">Os marcados com * são obrigatórios. As certidões e os prints são grátis e ajudam a aprovar seu cadastro mais rápido.</p>
+   ${DOCS_PRET.map(d=>`<div class="card" style="margin:8px 0;padding:10px"><div class="row"><div><b>${d.t}${d.ob?" *":""}</b><div class="mut">${d.d}${d.l?` <a href="${d.l}" target="_blank" rel="noopener">Abrir site ↗</a>`:""}</div></div><span id="pst_${d.k}" style="font-size:20px">${pretEnviado[d.k]?"✅":""}</span></div>
+    <input type="file" accept="image/*,application/pdf" style="margin-top:6px" onchange="pretArquivo('${d.k}',this)"></div>`).join("")}
+   <label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;color:var(--tx)"><input type="checkbox" name="consentimento" style="width:auto;margin-top:3px"> <span>Autorizo a ${esc(pretInfo.empresa||"locadora")} a usar estes dados e documentos só para analisar meu cadastro de locação, conforme a LGPD (Lei 13.709/2018). Posso pedir a exclusão a qualquer momento.</span></label>
+   <button class="btn" id="btnPret" style="width:100%;margin-top:14px" onclick="pretEnviar()">Enviar cadastro</button>
+  </div>`;
+}
+async function pretArquivo(k,inp){
+  const f=inp.files[0];if(!f)return;const st=$("#pst_"+k);st.textContent="⏳";
+  try{
+    let tipo="image/jpeg",arquivo;
+    if(f.type==="application/pdf"||/\.pdf$/i.test(f.name)){if(f.size>5e6)throw Error("PDF maior que 5 MB");tipo="application/pdf";arquivo=await arqBase64(f)}
+    else{const c=await imgCanvas(f,1800);if(!c)throw Error("Não consegui abrir a foto");arquivo=c.toDataURL("image/jpeg",.85).split(",")[1]}
+    await pretApi({acao:"arquivo",token:PRET,campo:k,tipo,arquivo});pretEnviado[k]=1;st.textContent="✅";
+  }catch(e){st.textContent="⚠️";toast(e.message)}
+}
+function cpfValido(c){c=String(c).replace(/\D/g,"");if(c.length!==11||/^(\d)\1+$/.test(c))return false;const dv=n=>{let s=0;for(let i=0;i<n;i++)s+=+c[i]*(n+1-i);const r=s*10%11;return r===10?0:r};return dv(9)===+c[9]&&dv(10)===+c[10]}
+async function pretEnviar(){
+  const o={};document.querySelectorAll("#fpr [name]").forEach(e=>o[e.name]=e.type==="checkbox"?e.checked:e.value.trim());
+  if(!o.nome||!o.nascimento||!o.whatsapp||!o.cnh_numero)return toast("Preencha os campos com *");
+  if(!cpfValido(o.cpf))return toast("CPF inválido");
+  if(!pretEnviado.cnh||!pretEnviado.comprovante)return toast("Anexe a CNH e o comprovante de residência");
+  if(!o.consentimento)return toast("Marque a autorização para enviar");
+  const b=$("#btnPret");b.disabled=true;b.textContent="Enviando…";
+  try{await pretApi({acao:"enviar",token:PRET,dados:o});pretInfo.status="enviado";pretRender();scrollTo(0,0)}
+  catch(e){toast(e.message);b.disabled=false;b.textContent="Enviar cadastro"}
+}
+// ---------- Lado da locadora ----------
+async function pretCarregar(){if(!SB||!sbLogado)return;const {data,error}=await SB.from("pretendentes").select("id,token,status,nome_convite,telefone,dados,arquivos,analise,criado,enviado_em").order("criado",{ascending:false}).limit(100);if(!error){PZ.lista=data||[];PZ.carregou=true}}
+function corRisco(n){return n==="alto"?"var(--bad)":n==="medio"?"var(--warn)":"var(--ok)"}
+function txtRisco(n){return n==="alto"?"Risco alto":n==="medio"?"Risco médio":"Risco baixo"}
+function ponteiro(score,w){w=w||220;const a=(-90+Math.max(0,Math.min(100,score))*1.8)*Math.PI/180,cx=110,cy=110,r=82;
+  return `<svg viewBox="0 0 220 128" width="${w}" style="display:block;margin:0 auto"><defs><linearGradient id="gRisco" x1="0" x2="1"><stop offset="0" stop-color="#1f9d55"/><stop offset=".5" stop-color="#f2b01e"/><stop offset="1" stop-color="#d64545"/></linearGradient></defs>
+   <path d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="url(#gRisco)" stroke-width="20" stroke-linecap="round"/>
+   <line x1="${cx}" y1="${cy}" x2="${cx+r*Math.sin(a)}" y2="${cy-r*Math.cos(a)}" stroke="#1d2733" stroke-width="5" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="9" fill="#1d2733"/>
+   <text x="20" y="126" font-size="11" fill="#6b7785" text-anchor="middle">baixo</text><text x="200" y="126" font-size="11" fill="#6b7785" text-anchor="middle">alto</text></svg>`}
+function blocoPretendentes(){
+  if(!SB||!sbLogado)return "";
+  if(!PZ.carregou&&!PZ._p){PZ._p=1;pretCarregar().then(()=>{PZ._p=0;if(tela==="clientes")render()})}
+  const st={convite:["Aguardando o cadastro","p-warn"],enviado:["Para analisar","p-warn"],aprovado:["Aprovado","p-ok"],recusado:["Recusado","p-bad"]};
+  return `<h2 style="margin-top:18px">Novos pretendentes <span><button class="info" onclick="info('Antes de alugar, mande um link para o interessado. Ele preenche os dados, anexa CNH, comprovante e certidões, e a IA calcula o risco: verde é baixo, vermelho é alto. A decisão final é sempre sua.')">!</button> <button class="btn sm" onclick="novoPretendente()">+ Novo pretendente</button></span></h2>`+
+  (PZ.lista.length?PZ.lista.map(p=>{const a=p.analise,s=st[p.status]||["",""];return `<div class="card" style="cursor:pointer" onclick="verPretendente('${p.id}')"><div class="row"><div><div class="big" style="font-size:15px">${esc((p.dados&&p.dados.nome)||p.nome_convite||"Pretendente")}</div><div class="mut">${p.telefone?esc(p.telefone)+" · ":""}${fmtD((p.enviado_em||p.criado||"").slice(0,10))}</div></div><div style="text-align:right">${a&&a.score!=null?`<span class="pill" style="background:${corRisco(a.nivel)};color:#fff">${txtRisco(a.nivel)} · ${a.score}</span>`:`<span class="pill ${s[1]}">${s[0]}</span>`}</div></div></div>`}).join(""):`<div class="card vazio">Nenhum pretendente. Toque em "+ Novo pretendente" para mandar o link de cadastro.</div>`);
+}
+function linkPret(t){return location.origin+location.pathname+"?pretendente="+t}
+function novoPretendente(){
+  abrir(`<h2>Novo pretendente</h2><div id="fnp"><label>Nome</label><input name="nome"><label>WhatsApp *</label><input name="tel" inputmode="tel" placeholder="48 99999-9999"></div>
+   <p class="mut">Ele recebe um link para preencher os dados e anexar os documentos.</p>
+   <div class="acts"><button class="btn sec" onclick="fechar()">Cancelar</button><button class="btn wa" id="btnNp" onclick="criarPretendente()">Criar e enviar link</button></div>`);
+}
+async function criarPretendente(){
+  const o=form("fnp");if(String(o.tel).replace(/\D/g,"").length<10)return toast("Digite o WhatsApp com DDD");
+  const b=$("#btnNp");b.disabled=true;
+  const token=[...crypto.getRandomValues(new Uint8Array(18))].map(x=>x.toString(16).padStart(2,"0")).join("");
+  const {error}=await SB.from("pretendentes").insert({token,nome_convite:o.nome||null,telefone:o.tel,empresa:S.empresa.nome||"Locadora",criado_por:logUser});
+  if(error){b.disabled=false;return toast("Não consegui criar: "+error.message)}
+  const msg=`Olá${o.nome?" "+o.nome.split(" ")[0]:""}! Para alugar o carro com a ${S.empresa.nome||"locadora"}, preencha seu cadastro e anexe os documentos por este link:\n${linkPret(token)}`;
+  let foi=false;if(WZ.st&&WZ.st.status==="WORKING"){try{await whatsApi({acao:"enviar",telefone:o.tel,texto:msg});foi=true;toast("Link enviado pelo WhatsApp ✅")}catch(e){}}
+  if(!foi)window.open(linkWa(o.tel,msg),"_blank");
+  fechar();await pretCarregar();render();
+}
+function verPretendente(id){
+  const p=PZ.lista.find(x=>x.id===id);if(!p)return;const d=p.dados||{},a=p.analise,ex=(a&&a.extraido)||{};
+  const L=(t,v)=>v?`<div class="row" style="margin-top:4px"><span class="mut">${t}</span><b style="text-align:right">${esc(v)}</b></div>`:"";
+  abrir(`<h2>${esc(d.nome||p.nome_convite||"Pretendente")}</h2>
+   ${p.status==="convite"?`<div class="card" style="background:#fff8ec">Ainda não preencheu o cadastro.<div class="acts" style="justify-content:flex-start;margin-top:8px"><a class="btn wa sm" target="_blank" href="${linkWa(p.telefone,"Olá! Segue o link do seu cadastro:\n"+linkPret(p.token))}">Reenviar link</a></div></div>`:""}
+   ${a&&a.score!=null?`<div class="card" style="text-align:center">${ponteiro(a.score)}<div style="font-size:20px;font-weight:700;color:${corRisco(a.nivel)}">${txtRisco(a.nivel)} · ${a.score}/100</div><div class="mut">Análise de ${fmtD(String(a.em||"").slice(0,10))}${ex.fonte==="consulta"?" · com consulta automática":" · pelos documentos enviados"}</div></div>
+     <h2 style="font-size:15px">Riscos encontrados</h2>${a.riscos&&a.riscos.length?a.riscos.map(r=>`<div class="card" style="padding:8px 10px;margin:6px 0;border-left:5px solid ${r.p>=30?"var(--bad)":r.p>=10?"var(--warn)":"var(--ln)"}">${esc(r.txt)}</div>`).join(""):`<div class="card">Nenhum risco encontrado nos documentos. ✅</div>`}
+     ${(ex.observacoes||[]).length?`<p class="mut">${ex.observacoes.map(esc).join(" · ")}</p>`:""}`:a&&a.erro?`<div class="card" style="color:var(--bad)">⚠️ ${esc(a.erro)}</div>`:""}
+   ${p.status!=="convite"?`<h2 style="font-size:15px">Dados</h2><div class="card">${L("CPF",d.cpf)}${L("Nascimento",d.nascimento&&fmtD(d.nascimento))}${L("WhatsApp",d.whatsapp)}${L("E-mail",d.email)}${L("Endereço",d.endereco)}${L("Aplicativo",d.app)}${L("CNH",[d.cnh_numero,d.cnh_categoria].filter(Boolean).join(" · "))}${L("Validade CNH",d.cnh_validade&&fmtD(d.cnh_validade))}</div>
+   <h2 style="font-size:15px">Documentos</h2><div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${DOCS_PRET.map(x=>(p.arquivos||{})[x.k]?`<button class="btn sec sm" onclick="abrirDocPret('${p.id}','${x.k}')">📄 ${x.t}</button>`:`<span class="pill p-warn">Sem ${x.t.toLowerCase()}</span>`).join("")}</div>`:""}
+   <div class="acts" style="flex-wrap:wrap">
+    <button class="btn del" onclick="excluirPretendente('${p.id}')">Excluir</button>
+    ${p.status!=="convite"?`<button class="btn sec" id="btnAn" onclick="reanalisarPret('${p.id}')">Analisar de novo</button>`:""}
+    ${p.status==="enviado"?`<button class="btn sec" style="color:var(--bad)" onclick="decidirPret('${p.id}','recusado')">Recusar</button><button class="btn" onclick="decidirPret('${p.id}','aprovado')">Aprovar</button>`:`<button class="btn" onclick="fechar()">Fechar</button>`}
+   </div>
+   <p class="mut" style="font-size:12px">A análise é uma ajuda: confira os documentos antes de decidir.</p>`);
+}
+async function abrirDocPret(id,campo){const w=window.open("","_blank");try{const r=await pretApi({acao:"url",id,campo});w.location=r.url}catch(e){w&&w.close();toast(e.message)}}
+async function reanalisarPret(id){const b=$("#btnAn");b.disabled=true;b.textContent="Analisando…";try{const r=await pretApi({acao:"analisar",id});PZ.lista.find(x=>x.id===id).analise=r.analise;verPretendente(id)}catch(e){toast(e.message);b.disabled=false;b.textContent="Analisar de novo"}}
+async function decidirPret(id,st){
+  const {error}=await SB.from("pretendentes").update({status:st}).eq("id",id);if(error)return toast(error.message);
+  const p=PZ.lista.find(x=>x.id===id);p.status=st;render();
+  if(st==="aprovado"){const d=p.dados||{};toast("Aprovado. Agora ligue o cliente a um veículo.");setTimeout(()=>{novoCliente();const f=$("#fcl");if(f){f.querySelector("[name=motNome]").value=d.nome||"";f.querySelector("[name=motWhats]").value=d.whatsapp||"";if(d.email)f.querySelector("[name=clienteUser]").value=d.email}},400)}
+  else{fechar();toast("Recusado")}
+}
+function excluirPretendente(id){abrir(`<h2>Excluir este pretendente?</h2><p class="mut">Os dados e documentos dele são apagados de vez (LGPD).</p><div class="acts"><button class="btn sec" onclick="verPretendente('${id}')">Cancelar</button><button class="btn" style="background:var(--bad)" onclick="pretApi({acao:'excluir',id:'${id}'}).then(()=>{PZ.lista=PZ.lista.filter(x=>x.id!=='${id}');fechar();render();toast('Excluído')}).catch(e=>toast(e.message))">Excluir</button></div>`)}
 // ---------- Vistoria ----------
 async function lerKmPainel(inp){
   const f=inp.files[0],msg=$("#kmMsg"),btn=$("#btnPainel"),kmEl=$("#kmVist");if(!f)return;
@@ -1287,7 +1413,8 @@ $("#fLogin").addEventListener("submit",async e=>{
   }catch(err){const m=String(err&&err.message||err);msgLogin(/Invalid login/i.test(m)?"E-mail ou senha incorretos":/not confirmed/i.test(m)?"Confirme seu e-mail pelo link que enviamos antes de entrar":/already registered/i.test(m)?"Este e-mail já tem senha. Use Entrar.":/rate limit/i.test(m)?"Muitas tentativas. Espere alguns minutos.":"Não foi possível: "+m)}
   finally{b.disabled=false}
 });
-(async()=>{if(!SB)return;try{const r=await SB.auth.getSession();if(r.data&&r.data.session)await aposLogin(r.data.session.user.email)}catch(e){}})();
+if(PRET)render();
+(async()=>{if(!SB||PRET)return;try{const r=await SB.auth.getSession();if(r.data&&r.data.session)await aposLogin(r.data.session.user.email)}catch(e){}})();
 document.addEventListener("visibilitychange",async()=>{if(document.visibilityState!=="visible"||!sbLogado||sbPendente||$("#modal").classList.contains("on"))return;try{const d=await lerNuvem();if(d&&d.veiculos){S=Object.assign(S,d);render()}}catch(e){}});
 function liberarAcesso(email,nome){if(!SB||!sbLogado||!isDono||!email||!email.includes("@"))return;SB.from("perfis").upsert({email:email.toLowerCase(),papel:"cliente",usuario:nome||""},{onConflict:"email",ignoreDuplicates:true}).then(r=>{if(r.error)toast("Não consegui liberar o acesso de "+email)})}
 (async()=>{try{
